@@ -339,14 +339,18 @@ def _allowed(cfg: Dict[str, Any], page: Dict[str, Any]) -> None:
 
 
 def _list(cfg, path, params, getter) -> List[Dict[str, Any]]:
-    out, start = [], 0
+    """All results of a listing, up to the page cap plus one. Confluence may return fewer results than asked for (a smaller cap when
+    page bodies are expanded), so a short page is not the last page: follow its `next` link, and advance by what actually came back."""
+    out, start, limit = [], 0, 50
     while len(out) < cfg["page_cap"] + 1:
-        data = _api(cfg, path, {**params, "limit": 50, "start": start, "expand": _EXPAND}, getter)
+        data = _api(cfg, path, {**params, "limit": limit, "start": start, "expand": _EXPAND}, getter)
         results = data.get("results") or []
         out += results
-        if len(results) < 50:
+        links = data.get("_links")
+        more = bool(links.get("next")) if isinstance(links, dict) else len(results) >= limit  # no links at all: only a full page can be followed by another
+        if not results or not more:
             break
-        start += 50
+        start += len(results)
     return out
 
 
