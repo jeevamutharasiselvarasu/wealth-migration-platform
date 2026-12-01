@@ -5,12 +5,14 @@ canonical-shaped rows in memory; nothing is executed as code. A Validation Speci
 and proposes exceptions; a Migration Analyst or Platform Admin approves or rejects an exception, and never
 their own proposal.
 """
+from control_plane.services.firm_config import P0_ENTITIES as _P0
 import json
 import sqlite3
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from control_plane.db import IntegrityError
 from control_plane.services import transformation_rules as tr
 
 CHECK_TYPES: Dict[str, str] = {
@@ -23,7 +25,7 @@ CHECK_TYPES: Dict[str, str] = {
     "ROW_COUNT_MIN": "File set supplies at least N rows for the entity",
 }
 STAGES = ("PRE", "POST")
-ENTITIES = ("Account", "Client", "Household")
+ENTITIES = _P0
 FIELD_OK = tr.FIELD_PATTERN
 
 _DDL = (
@@ -118,7 +120,14 @@ def retire_scenario(conn: sqlite3.Connection, scenario_id: str) -> None:
         raise ValueError("No active or suggested scenario with that id.")
 
 
-BUSINESS_KEYS = {"Account": "ACCT_NUM", "Client": "CLIENT_ID", "Household": "HH_ID"}
+def _business_key(entity: str):
+    """The entity's first key field in the firm configuration, or None."""
+    from control_plane.services.firm_config import FirmConfigError, key_fields
+    try:
+        keys = key_fields(entity)
+    except FirmConfigError:
+        return None
+    return keys[0] if keys else None
 
 
 def suggest_defaults(spec: Optional[Dict[str, Any]], mappings: List[Dict[str, Any]], existing: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -139,8 +148,8 @@ def suggest_defaults(spec: Optional[Dict[str, Any]], mappings: List[Dict[str, An
         for m in mappings:
             if m["entity_name"] == entity and m["status"] == "APPROVED" and m["target_field"] in required and m.get("canonical_field"):
                 add(entity, "NOT_BLANK", m["canonical_field"], f"Suggested from the target contract: {m['target_field']} is required.")
-        if entity in BUSINESS_KEYS:
-            add(entity, "UNIQUE", BUSINESS_KEYS[entity], f"Suggested: {entity} business key should be unique within a file.")
+        if _business_key(entity):
+            add(entity, "UNIQUE", _business_key(entity), f"Suggested: {entity} business key should be unique within a file.")
     return out
 
 
@@ -215,6 +224,9 @@ def _res(bad: int, fail_msg: str, ok_msg: str) -> Dict[str, Any]:
     return {"status": "FAIL" if bad else "PASS", "detail": fail_msg if bad else ok_msg}
 
 
+STANDING = "*"  # run_id of a standing exception: it covers the check in every run of the migration
+
+
 def propose_exception(conn: sqlite3.Connection, migration_id: str, run_id: str, check_ref: str, reason: str, actor: str) -> str:
     ensure_tables(conn)
     if not str(reason or "").strip():
@@ -223,7 +235,7 @@ def propose_exception(conn: sqlite3.Connection, migration_id: str, run_id: str, 
     try:
         conn.execute("INSERT INTO validation_exceptions (exception_id, migration_id, run_id, check_ref, reason, proposed_by, proposed_utc) "
                      "VALUES (?, ?, ?, ?, ?, ?, ?)", (eid, migration_id, run_id, check_ref, reason.strip(), actor, _now()))
-    except sqlite3.IntegrityError:
+    except IntegrityError:
         raise ValueError("An exception already exists for that check in this run.")
     return eid
 
@@ -249,8 +261,8 @@ def decide_exception(conn: sqlite3.Connection, exception_id: str, decision: str,
 def list_exceptions(conn: sqlite3.Connection, migration_id: str, run_id: Optional[str] = None) -> List[Dict[str, Any]]:
     ensure_tables(conn)
     q, a = "SELECT * FROM validation_exceptions WHERE migration_id = ?", [migration_id]
-    if run_id:
-        q, a = q + " AND run_id = ?", a + [run_id]
+    if run_id:  # the run's own exceptions plus the migration's standing ones
+        q, a = q + " AND (run_id = ? OR run_id = ?)", a + [run_id, STANDING]
     return [dict(r) for r in conn.execute(q + " ORDER BY proposed_utc", a).fetchall()]
 
 

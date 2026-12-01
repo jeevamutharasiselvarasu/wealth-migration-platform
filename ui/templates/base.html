@@ -1,271 +1,405 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light" data-trole="{{ trole|default('IL') }}">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ page_title|default('Migration Workspace') }} · XODUS-AMP</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>{{ page_title|default('Migration Workspace') }} · XODUS-AMP {{ {"dm": "Data Migration", "gov": "Governance", "tenant": "Tenant settings"}[space|default("dm")] }}</title>
+    <script>try{var t=localStorage.getItem("xodus.theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/suite.css?v={{ asset_v('suite.css') }}">
+    <link rel="stylesheet" href="/static/dm.css?v={{ asset_v('dm.css') }}">
+    <link rel="stylesheet" href="/static/xodus.css?v={{ asset_v('xodus.css') }}">
+    {# Fallback while pages are converted: Tailwind utilities and the previous xa-* styles keep unconverted markup working. #}
+    <link rel="stylesheet" href="/static/legacy.css?v={{ asset_v('legacy.css') }}">
     <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-        :root {
-            --xa-bg:#F4F7FC; --xa-grid:#E9EFF9; --xa-panel:#FFFFFF; --xa-panel2:#EEF3FB;
-            --xa-line:#D9E3F5; --xa-line2:#C3D2EC; --xa-navy:#152C6B; --xa-navy2:#1B3A8B;
-            --xa-ink:#1C2A4A; --xa-muted:#5A6A88; --xa-faint:#8A97B2; --xa-blue:#2563EB;
-            --xa-bluebg:#E9F0FC; --xa-teal:#0E8C86; --xa-tealbg:#E2F4F3;
-            --xa-amber:#B4711F; --xa-amberbg:#FAF1E3; --xa-coral:#C0392B; --xa-coralbg:#FBECEA;
-        }
-        * { box-sizing:border-box; }
-        body { margin:0; color:var(--xa-ink); font-family:'Space Grotesk',sans-serif; font-size:13px;
-            background:linear-gradient(var(--xa-grid) 1px,transparent 1px) 0 0/100% 64px,var(--xa-bg);
-            -webkit-font-smoothing:antialiased; }
-        .xa-mono { font-family:'IBM Plex Mono',monospace; }
-        .xa-app { min-height:100vh; display:grid; grid-template-columns:210px minmax(0,1fr) 278px; grid-template-rows:64px minmax(0,1fr); }
-        .xa-topbar { grid-column:1/4; display:flex; align-items:center; gap:14px; padding:0 20px; background:var(--xa-navy); color:#fff; border-bottom:1px solid #33477E; }
-        .xa-logo { width:40px;height:32px;border-radius:7px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,#2563EB,#0E8C86);font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:12px; }
-        .xa-title { font-size:14.5px;font-weight:700;letter-spacing:.01em; }
-        .xa-title b { color:#7FE3DD; }
-        .xa-sub { font-size:9px;color:#9DB0D6;letter-spacing:.08em;text-transform:uppercase;margin-top:2px;font-family:'IBM Plex Mono',monospace; }
-        .xa-top-meta { display:flex; align-items:center; gap:8px; margin-left:18px; }
-        .xa-tag { padding:5px 8px;border:1px solid #33477E;border-radius:6px;background:#1B3A8B;color:#B9C6E4;font:9px 'IBM Plex Mono',monospace;white-space:nowrap; }
-        .xa-top-actions { margin-left:auto; display:flex; align-items:center; gap:8px; }
-        .xa-top-btn { padding:7px 10px;border:1px solid #33477E;border-radius:7px;background:transparent;color:#B9C6E4;font:10px 'IBM Plex Mono',monospace;text-decoration:none; }
-        .xa-top-btn:hover { color:white;border-color:#6479AF;background:#1B3A8B; }
-        .xa-sidebar { background:var(--xa-panel2);border-right:1px solid var(--xa-line);padding:15px 11px;overflow-y:auto; }
-        .xa-nav-heading { display:flex;align-items:center;justify-content:space-between;margin:8px 8px 7px;color:var(--xa-faint);font:700 9px 'IBM Plex Mono',monospace;letter-spacing:.09em;text-transform:uppercase; }
-        .xa-phase { font:700 7px 'IBM Plex Mono',monospace;padding:3px 5px;border-radius:4px;background:var(--xa-bluebg);color:var(--xa-blue);border:1px solid #BAD0F5; }
-        .xa-nav-link { display:flex;align-items:center;gap:9px;padding:9px 8px;border-radius:7px;border:1px solid transparent;color:#41506B;text-decoration:none;font-size:11px;font-weight:700;margin:2px 0;transition:background .15s,border .15s; }
-        .xa-nav-link:hover { background:#fff;border-color:var(--xa-line); }
-        .xa-nav-link.active { background:#fff;border-color:#BAD0F5;color:var(--xa-blue);box-shadow:0 2px 5px rgba(21,44,107,.05); }
-        .xa-nav-num { display:grid;place-items:center;flex:none;width:24px;height:23px;border-radius:5px;background:#DCE8FC;color:#1D4ED8;font:700 9px 'IBM Plex Mono',monospace; }
-        .xa-nav-link.active .xa-nav-num { background:var(--xa-blue);color:#fff; }
-        .xa-nav-link .xa-nav-copy { flex:1;min-width:0; }
-        .xa-nav-status { font:8px 'IBM Plex Mono',monospace;color:var(--xa-faint); }
-        .xa-nav-divider { height:1px;background:var(--xa-line);margin:11px 8px; }
-        .xa-main { min-width:0;padding:24px;background:transparent; }
-        .xa-right { background:rgba(255,255,255,.82);border-left:1px solid var(--xa-line);padding:16px 13px;overflow-y:auto; }
-        .xa-rail-card { background:#fff;border:1px solid var(--xa-line);border-radius:11px;padding:13px;margin-bottom:12px;box-shadow:0 2px 6px rgba(21,44,107,.025); }
-        .xa-rail-kicker { color:var(--xa-faint);font:700 8px 'IBM Plex Mono',monospace;letter-spacing:.09em;text-transform:uppercase; }
-        .xa-rail-title { color:var(--xa-navy);font-size:12px;font-weight:700;margin-top:7px; }
-        .xa-rail-text { color:var(--xa-muted);font-size:10px;line-height:1.65;margin-top:5px; }
-        .xa-status-dot { display:inline-block;width:7px;height:7px;border-radius:50%;background:#0E8C86;margin-right:5px; }
-        .xa-step { display:flex;align-items:flex-start;gap:8px;margin-top:12px; }
-        .xa-step-num { width:20px;height:20px;display:grid;place-items:center;flex:none;border:1px solid var(--xa-line);border-radius:6px;background:#F8FAFD;color:var(--xa-blue);font:700 8px 'IBM Plex Mono',monospace; }
-        .xa-step-copy { color:var(--xa-muted);font-size:9px;line-height:1.5; }
-        .xa-step-copy b { display:block;color:var(--xa-ink);font-size:10px;margin-bottom:2px; }
-        .xa-badge { margin-left:auto;flex:none;min-width:20px;padding:2px 7px;border-radius:999px;background:var(--xa-amberbg);border:1px solid #E8CFA0;color:var(--xa-amber);font:700 10px 'IBM Plex Mono',monospace;text-align:center; }
-        .xa-done { margin-left:auto;flex:none;color:var(--xa-teal);font-weight:700;font-size:12px; }
-        .xa-nav-link .xa-nav-copy small { display:block;font-weight:500;font-size:10.5px;color:var(--xa-muted);margin-top:1px; }
-        .xa-persona-chip { display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid #33477E;border-radius:7px;background:#1B3A8B;color:#CFE8FF;font:11px 'IBM Plex Mono',monospace;text-decoration:none; }
-        .xa-persona-chip:hover { border-color:#7FE3DD;color:#fff; }
-        .xa-next { border-color:#BAD0F5 !important;background:linear-gradient(180deg,#F4F8FF,#fff) !important; }
-        .xa-next a { display:block;margin-top:10px;padding:9px 12px;border-radius:8px;background:var(--xa-blue);color:#fff;font-weight:700;font-size:12px;text-decoration:none;text-align:center; }
-        .xa-next a:hover { background:#1D4ED8; }
-        .xa-act { display:flex;align-items:flex-start;gap:8px;margin-top:11px; }
-        .xa-act-icon { display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:7px;background:var(--xa-bluebg);color:var(--xa-blue);font-size:12px; }
-        .xa-skip { position:absolute;left:-999px;top:8px;z-index:100;background:#fff;color:var(--xa-navy);padding:8px 12px;border-radius:6px;font-weight:700; }
-        .xa-skip:focus { left:8px; }
-        a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible { outline:2px solid var(--xa-blue);outline-offset:2px; }
-        /* Minimum readable size: lift the smallest utility sizes used across pages */
-        [class*="text-[7px]"],[class*="text-[8px]"],[class*="text-[9px]"],[class*="text-[10px]"] { font-size:11.5px !important; }
-        .xa-nav-status,.xa-phase,.xa-tag,.xa-sub,.xa-rail-kicker,.xa-step-copy,.xa-rail-text,.xa-nav-heading { font-size:11px; }
-        .xa-top-btn { font-size:11px; }
-        /* Workflow shell: migration header, stepper, step progress panel */
-        .xa-wf { background:#fff;border:1px solid var(--xa-line);border-radius:14px;padding:16px 18px;margin-bottom:18px;box-shadow:0 2px 8px rgba(21,44,107,.04); }
-        .xa-wf-head { display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px; }
-        .xa-wf-kicker { color:var(--xa-faint);font:700 11px 'IBM Plex Mono',monospace;letter-spacing:.08em;text-transform:uppercase; }
-        .xa-wf-title { margin:2px 0 0;color:var(--xa-navy);font-size:21px;font-weight:700;line-height:1.2; }
-        .xa-chip { display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;border:1px solid;font:700 11px 'IBM Plex Mono',monospace; }
-        .xa-chip-info { background:var(--xa-bluebg);border-color:#BAD0F5;color:var(--xa-blue); }
-        .xa-chip-done { background:var(--xa-tealbg);border-color:#A9DAD7;color:var(--xa-teal); }
-        .xa-chip-attention { background:var(--xa-amberbg);border-color:#E8CFA0;color:var(--xa-amber); }
-        .xa-wf-facts { display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px 18px;margin:14px 0 4px; }
-        .xa-wf-facts dt { color:var(--xa-faint);font:700 10.5px 'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.06em; }
-        .xa-wf-facts dd { margin:3px 0 0;color:var(--xa-ink);font-size:13px;font-weight:600;overflow-wrap:anywhere; }
-        .xa-wf-steps { list-style:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0 0;padding:0; }
-        .xa-wf-step { display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--xa-line);border-radius:11px;background:#F8FAFD;color:var(--xa-ink);text-decoration:none;position:relative; }
-        .xa-wf-step:hover { border-color:#BAD0F5;background:#fff; }
-        .xa-wf-num { display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;border:2px solid #C3D2EC;background:#fff;color:var(--xa-muted);font:700 12px 'IBM Plex Mono',monospace; }
-        .xa-wf-step b { display:block;font-size:13px;line-height:1.2; }
-        .xa-wf-step small { display:block;color:var(--xa-muted);font-size:11.5px;margin-top:2px; }
-        .xa-wf-step.done .xa-wf-num { background:var(--xa-teal);border-color:var(--xa-teal);color:#fff; }
-        .xa-wf-step.current { border-color:var(--xa-blue);background:var(--xa-bluebg); }
-        .xa-wf-step.current .xa-wf-num { background:var(--xa-blue);border-color:var(--xa-blue);color:#fff; }
-        .xa-wf-step.viewing { box-shadow:0 0 0 2px rgba(37,99,235,.28); }
-        .xa-wf-panel { margin-top:14px;border-top:1px solid var(--xa-line);padding-top:12px; }
-        .xa-wf-panel summary { cursor:pointer;color:var(--xa-navy);font-weight:700;font-size:13px; }
-        .xa-task-list { list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px; }
-        .xa-task { display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:9px 12px;border:1px solid var(--xa-line);border-radius:9px;background:#fff; }
-        .xa-task-label { font-weight:600;font-size:13px;flex:1 1 180px; }
-        .xa-task-detail { color:var(--xa-muted);font-size:12px;flex:2 1 160px; }
-        .xa-task-chip { font:700 11px 'IBM Plex Mono',monospace;padding:3px 9px;border-radius:999px;border:1px solid; }
-        .xa-task-chip.complete { background:var(--xa-tealbg);border-color:#A9DAD7;color:var(--xa-teal); }
-        .xa-task-chip.needs_you { background:var(--xa-amberbg);border-color:#E8CFA0;color:var(--xa-amber); }
-        .xa-task-chip.not_started { background:#F1F4FA;border-color:var(--xa-line);color:var(--xa-muted); }
-        @media(max-width:900px) { .xa-wf-steps { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-        [id] { scroll-margin-top:124px; }
-        /* Compact sticky workflow bar (all pages except Home) */
-        .xa-wf-compact { position:sticky;top:0;z-index:30;padding:8px 12px;margin:-8px -8px 14px;border-radius:12px;box-shadow:0 4px 14px rgba(21,44,107,.10); }
-        .xa-wfc-row { display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px; }
-        .xa-wfc-id { display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 100%; }
-        @media(min-width:1280px) { .xa-wfc-id { flex:1 1 220px; } }
-        .xa-wfc-name { color:var(--xa-navy);font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0; }
-        .xa-wfc-steps { list-style:none;display:flex;gap:4px;margin:0;padding:0;flex:0 1 auto; }
-        .xa-wfc-step { display:flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid var(--xa-line);border-radius:999px;background:#F8FAFD;color:var(--xa-ink);text-decoration:none;font-size:12px;font-weight:700;white-space:nowrap; }
-        .xa-wfc-step:hover { border-color:#BAD0F5;background:#fff; }
-        .xa-wfc-step .n { display:grid;place-items:center;width:18px;height:18px;border-radius:50%;border:1.5px solid #C3D2EC;background:#fff;color:var(--xa-muted);font:700 10px 'IBM Plex Mono',monospace; }
-        .xa-wfc-step.done .n { background:var(--xa-teal);border-color:var(--xa-teal);color:#fff; }
-        .xa-wfc-step.current { border-color:var(--xa-blue);background:var(--xa-bluebg); }
-        .xa-wfc-step.current .n { background:var(--xa-blue);border-color:var(--xa-blue);color:#fff; }
-        .xa-wfc-step.viewing { box-shadow:0 0 0 2px rgba(37,99,235,.28); }
-        .xa-wfc-next { max-width:210px;overflow:hidden;text-overflow:ellipsis;padding:6px 12px;border-radius:999px;background:var(--xa-blue);color:#fff;font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap; }
-        .xa-wfc-next:hover { background:#1D4ED8; }
-        .xa-wf-compact .xa-wf-panel { margin-top:8px;padding-top:8px; }
-        @media(max-width:1100px) { .xa-wfc-next .lbl { display:none; } }
-        @media(max-width:720px) { .xa-wf-compact { position:static;margin:0 0 12px; } .xa-wfc-step .t { display:none; } .xa-wfc-step.viewing .t { display:inline; } }
-        @media(max-width:1180px) { .xa-app{grid-template-columns:220px minmax(0,1fr);}.xa-topbar{grid-column:1/3}.xa-right{display:none}.xa-main{padding:20px;} }
-        @media(max-width:720px) { .xa-app{display:flex;flex-direction:column;min-height:100vh}.xa-topbar{min-height:64px;padding:10px 12px;flex-wrap:wrap}.xa-top-meta{display:none}.xa-sidebar{border-right:0;border-bottom:1px solid var(--xa-line);padding:8px;overflow-x:auto}.xa-sidebar nav{display:flex;gap:4px}.xa-nav-heading,.xa-nav-divider,.xa-nav-note,.xa-pilot-scope,.xa-nav-copy small{display:none}.xa-nav-link{white-space:nowrap;flex:none;padding:7px}.xa-main{padding:14px;} }
-    </style>
+    <link rel="stylesheet" href="/static/assistant.css?v={{ asset_v('assistant.css') }}">
+    <link rel="stylesheet" href="/static/theme.css?v={{ asset_v('theme.css') }}">
 </head>
 <body>
 <a class="xa-skip" href="#main-content">Skip to content</a>
-<div class="xa-app">
-    <header class="xa-topbar">
-        <a href="/" class="flex items-center gap-3 no-underline text-white" style="text-decoration:none">
-            <div class="xa-logo">XA</div>
-            <div><div class="xa-title">XODUS<b>-AMP</b></div><div class="xa-sub">Agentic Migration Workbench</div></div>
-        </a>
-        <div class="xa-top-meta">
-            <span class="xa-tag">P0 · THREE-ENTITY PILOT</span>
-            <span class="xa-tag">SOURCE → CANONICAL</span>
-        </div>
-        <div class="xa-top-actions">
-            <span class="hidden md:inline text-right"><span class="block text-[12px] font-bold text-white">{{ user_name|default('Migration Analyst') }}</span></span>
-            <a href="/persona-selection" class="xa-persona-chip" title="Switch persona" aria-label="Active persona {{ user_role|default('CONTROL PLANE') }}. Switch persona">{{ user_role|default('CONTROL PLANE') }} <span aria-hidden="true">⇄</span></a>
-            <a href="/logout" class="xa-top-btn">Sign out ↗</a>
-        </div>
-    </header>
-
-    <aside class="xa-sidebar">
-        {% set pg = progress|default({}) %}
-        {% set path = request.url.path %}
-        <nav aria-label="Primary navigation">
-            <a href="/" class="xa-nav-link {% if path == '/' %}active{% endif %}" {% if path == '/' %}aria-current="page"{% endif %}><span class="xa-nav-num">⌂</span><span class="xa-nav-copy">Home</span></a>
-            <div class="xa-nav-divider"></div>
-            <div class="xa-nav-heading">Governance</div>
-            <a href="/canonical-changes" class="xa-nav-link {% if path == '/canonical-changes' %}active{% endif %}" {% if path == '/canonical-changes' %}aria-current="page"{% endif %}><span class="xa-nav-num">C</span><span class="xa-nav-copy">Canonical changes</span>{% if pg.changes_open %}<span class="xa-badge" title="Open or deferred requests">{{ pg.changes_open }}</span>{% endif %}</a>
-            <a href="/target-mapping" class="xa-nav-link {% if path == '/target-mapping' %}active{% endif %}" {% if path == '/target-mapping' %}aria-current="page"{% endif %}><span class="xa-nav-num">→</span><span class="xa-nav-copy">Target system &amp; mapping</span></a>
-            <a href="/transformation-rules" class="xa-nav-link {% if path == '/transformation-rules' %}active{% endif %}" {% if path == '/transformation-rules' %}aria-current="page"{% endif %}><span class="xa-nav-num">T</span><span class="xa-nav-copy">Transformation rules</span></a>
-            <a href="/firm-knowledge" class="xa-nav-link {% if path == '/firm-knowledge' %}active{% endif %}" {% if path == '/firm-knowledge' %}aria-current="page"{% endif %}><span class="xa-nav-num">K</span><span class="xa-nav-copy">Knowledge assets</span></a>
-            {% if user_role == 'Platform Admin' %}<a href="/admin/users" class="xa-nav-link {% if path == '/admin/users' %}active{% endif %}" {% if path == '/admin/users' %}aria-current="page"{% endif %}><span class="xa-nav-num">U</span><span class="xa-nav-copy">Users &amp; access</span></a>{% endif %}
-        </nav>
-        <div class="xa-nav-divider"></div>
-        <div class="px-2 py-2 xa-pilot-scope">
-            <div class="xa-nav-heading" style="margin-left:0;margin-right:0">Pilot scope</div>
-            <div class="flex flex-wrap gap-1.5 mt-2">
-                <span class="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-bold text-blue-700">Account</span>
-                <span class="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-bold text-blue-700">Household</span>
-                <span class="rounded-md border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-bold text-blue-700">Client</span>
-            </div>
-            <p class="mt-2 text-[11px] leading-5 text-[#5A6A88]">Other entities and reverse mapping are deferred.</p>
-        </div>
-    </aside>
-
-    <main class="xa-main" id="main-content">
-        {% set wf_path = request.url.path %}
-        {% if progress and progress.steps and wf_path != '/persona-selection' %}
-        {% set step_by_path = {'/migration-setup':'setup','/entity-sample-files':'discover','/entity-selection':'discover','/agent-pipeline':'map','/reconciliation':'validate','/':progress.current_step} %}
-        {% set viewed = step_by_path.get(wf_path) %}
-        {% if wf_path == '/' %}
-        <section class="xa-wf" aria-label="Migration workflow">
-            <div class="xa-wf-head">
-                <div style="min-width:0;flex:1">
-                    <div class="xa-wf-kicker">Migration · {{ progress.facts.migration_id }}</div>
-                    {% set wf_tag = 'h1' if wf_path == '/' else 'p' %}<{{ wf_tag }} class="xa-wf-title">{{ progress.facts.name }}</{{ wf_tag }}>
-                </div>
-                <span class="xa-chip xa-chip-{{ progress.status_chip.tone }}">{{ progress.status_chip.label }}</span>
-            </div>
-            <dl class="xa-wf-facts">
-                <div><dt>Source → target</dt><dd>{{ progress.facts.route }}</dd></div>
-                <div><dt>Entities in scope</dt><dd>{{ progress.facts.entities }}</dd></div>
-                <div><dt>Canonical contract</dt><dd>{{ progress.facts.contract }}</dd></div>
-                {% if wf_path != '/' %}<div><dt>Next step</dt><dd><a href="{{ progress.next.href }}" style="color:var(--xa-blue);text-decoration:none">{{ progress.next.label }} →</a></dd></div>{% endif %}
-            </dl>
-            <ol class="xa-wf-steps" aria-label="Workflow steps">
-                {% for st in progress.steps %}
-                <li><a class="xa-wf-step {{ st.state }}{% if viewed == st.key %} viewing{% endif %}" href="{{ st.href }}" {% if viewed == st.key %}aria-current="step"{% endif %}>
-                    <span class="xa-wf-num">{% if st.state == 'done' %}✓{% else %}{{ st.number }}{% endif %}</span>
-                    <span><b>{{ st.title }}</b><small>{{ st.caption }}</small></span></a></li>
-                {% endfor %}
-            </ol>
-            {% if viewed %}
-            <details class="xa-wf-panel">
-                <summary>{{ (progress.steps|selectattr('key','equalto',viewed)|first).title }} progress</summary>
-                <ul class="xa-task-list">
-                    {% for t in progress.step_tasks[viewed] %}
-                    <li class="xa-task"><span class="xa-task-label">{{ t.label }}</span><span class="xa-task-detail">{{ t.detail }}</span>
-                        <span class="xa-task-chip {{ t.state }}">{{ {'complete':'Complete','needs_you':'Needs you','not_started':'Not started'}[t.state] }}</span></li>
-                    {% endfor %}
-                </ul>
-                {% if viewed == 'discover' %}<p class="xa-task-detail" style="margin-top:8px">Agent assistance runs inside Source Discovery automatically.</p>{% endif %}
-            </details>
-            {% endif %}
-        </section>
-        {% else %}
-        <section class="xa-wf xa-wf-compact" aria-label="Migration workflow">
-            <div class="xa-wfc-row">
-                <div class="xa-wfc-id"><span class="xa-wfc-name" title="{{ progress.facts.name }}">{{ progress.facts.name }}</span><span class="xa-chip xa-chip-{{ progress.status_chip.tone }}">{{ progress.status_chip.label }}</span></div>
-                <ol class="xa-wfc-steps" aria-label="Workflow steps">
-                    {% for st in progress.steps %}<li><a class="xa-wfc-step {{ st.state }}{% if viewed == st.key %} viewing{% endif %}" href="{{ st.href }}" {% if viewed == st.key %}aria-current="step"{% endif %} title="{{ st.caption }}"><span class="n">{% if st.state == 'done' %}✓{% else %}{{ st.number }}{% endif %}</span><span class="t">{{ st.title }}</span></a></li>{% endfor %}
-                </ol>
-                <a class="xa-wfc-next" href="{{ progress.next.href }}" title="{{ progress.next.label }}" aria-label="Next step: {{ progress.next.label }}">Next<span class="lbl">: {{ progress.next.label }}</span> →</a>
-            </div>
-            <details class="xa-wf-panel">
-                <summary>Migration details{% if viewed %} &amp; {{ (progress.steps|selectattr('key','equalto',viewed)|first).title }} progress{% endif %}</summary>
-                <dl class="xa-wf-facts">
-                    <div><dt>Migration</dt><dd>{{ progress.facts.migration_id }}</dd></div>
-                    <div><dt>Source → target</dt><dd>{{ progress.facts.route }}</dd></div>
-                    <div><dt>Entities in scope</dt><dd>{{ progress.facts.entities }}</dd></div>
-                    <div><dt>Canonical contract</dt><dd>{{ progress.facts.contract }}</dd></div>
-                </dl>
-                {% if viewed %}<ul class="xa-task-list">
-                    {% for t in progress.step_tasks[viewed] %}
-                    <li class="xa-task"><span class="xa-task-label">{{ t.label }}</span><span class="xa-task-detail">{{ t.detail }}</span>
-                        <span class="xa-task-chip {{ t.state }}">{{ {'complete':'Complete','needs_you':'Needs you','not_started':'Not started'}[t.state] }}</span></li>
-                    {% endfor %}
-                </ul>{% endif %}
-            </details>
-        </section>
-        {% endif %}
-        {% endif %}
-        {% block content %}{% endblock %}
-    </main>
-
-    <aside class="xa-right" aria-label="Next step and status">
-        {% if progress %}
-        <div class="xa-rail-card xa-next">
-            <div class="xa-rail-kicker">Next step</div>
-            <div class="xa-rail-title">{{ progress.next.label }}</div>
-            <p class="xa-rail-text">{{ progress.next.detail }}</p>
-            <a href="{{ progress.next.href }}">Go there →</a>
-        </div>
-        <div class="xa-rail-card">
-            <div class="xa-rail-kicker">Recent activity</div>
-            {% for a in progress.activity[:6] %}
-            <div class="xa-act"><span class="xa-act-icon" aria-hidden="true">{{ a.icon }}</span><div class="xa-step-copy"><b>{{ a.title }}</b>{% if a.detail %}{{ a.detail }}<br>{% endif %}<span class="xa-mono">{{ a.actor }} · {{ a.when }}</span></div></div>
-            {% else %}
-            <p class="xa-rail-text">Nothing has happened in this migration yet.</p>
-            {% endfor %}
-        </div>
-        {% endif %}
-        <div class="xa-rail-card">
-            <div class="xa-rail-kicker">Human in the loop</div>
-            <div class="xa-rail-title">Approval before release</div>
-            <p class="xa-rail-text">Business and data reviewers resolve uncertain mappings and approve rules. This P0 interface does not activate target loading or wave assignment.</p>
-            <div class="mt-3 border-t border-[#E9EFF9] pt-3 text-[11px] xa-mono text-[#5A6A88]">GOVERNANCE · LINEAGE · AUDIT</div>
-        </div>
-    </aside>
+{% set pg = progress|default({}) %}
+{% set path = request.url.path %}
+{% set role = user_role|default('') %}
+{% set space = space|default("dm") %}{% set suite_cur = space %}{% include "_suite_top.html" %}
+{% if space == "dm" %}
+<div class="pbar">
+  <div class="wrap pb-in">
+    <span class="lock"><span class="mk">XA</span><span><strong>Data Migration</strong><span>Agentic migration workbench</span></span></span>
+    <div class="pb-ctx">
+      {% if platform_only %}<span>Scope</span><b>Platform setup</b>{% elif lobby %}<span>Scope</span><b>All migration workspaces</b>{% else %}<span>Migration</span><b>{{ pg.facts.name if pg and pg.facts else 'New migration' }}</b>
+      {% if pg and pg.facts %}<span class="pbchip">{{ pg.facts.migration_id }}</span>{% endif %}{% endif %}
+    </div>
+    <span class="sp"></span>
+    {% if pg and pg.facts and not lobby %}<span class="pbchip">{{ pg.facts.route }}</span>{% endif %}
+  </div>
 </div>
+{% endif %}
+<div class="wrap app{% if space != "dm" %} solo{% endif %}">
+  {% if space == "dm" %}<aside class="side" aria-label="Data migration navigation">
+    {% if platform_only %}
+    {# Platform Admin: platform setup only, never migration workspaces or their pipeline. #}
+    <div class="sh">Platform setup</div>
+    <a href="/setup" class="nv {% if path == '/setup' %}on{% endif %}" {% if path == '/setup' %}aria-current="page"{% endif %}>Overview</a>
+    <a href="/target-setup" class="nv {% if path == '/target-setup' %}on{% endif %}" {% if path == '/target-setup' %}aria-current="page"{% endif %}>Target system</a>
+    <a href="/azure-setup" class="nv {% if path == '/azure-setup' %}on{% endif %}" {% if path == '/azure-setup' %}aria-current="page"{% endif %}>Azure connection</a>
+    <a href="/github-setup" class="nv {% if path == '/github-setup' %}on{% endif %}" {% if path == '/github-setup' %}aria-current="page"{% endif %}>GitHub integration</a>
+    <a href="/models" class="nv {% if path == '/models' %}on{% endif %}" {% if path == '/models' %}aria-current="page"{% endif %}>Target &amp; canonical models</a>
+    <a href="/canonical-model" class="nv {% if path == '/canonical-model' %}on{% endif %}" {% if path == '/canonical-model' %}aria-current="page"{% endif %}>Canonical model</a>
+    <a href="/target-setup/adapter" class="nv {% if path == '/target-setup/adapter' %}on{% endif %}" {% if path == '/target-setup/adapter' %}aria-current="page"{% endif %}>Target adapter</a>
+    <a href="/target-setup/code-values" class="nv {% if path == '/target-setup/code-values' %}on{% endif %}" {% if path == '/target-setup/code-values' %}aria-current="page"{% endif %}>Target code values</a>
+    <a href="/platform-knowledge" class="nv {% if path == '/platform-knowledge' %}on{% endif %}" {% if path == '/platform-knowledge' %}aria-current="page"{% endif %}>Platform knowledge</a>
+    <div class="sh">Migrations</div>
+    <a href="/migrations" class="nv {% if path in ('/migrations', '/migration-setup') %}on{% endif %}" {% if path in ('/migrations', '/migration-setup') %}aria-current="page"{% endif %}>Migration setups</a>
+    {% else %}
+    <div class="sh">Data migration</div>
+    {% if lobby %}
+    <a href="/migrations" class="nv on" aria-current="page">Migration workspaces</a>
+    {% else %}
+    <a href="/migrations" class="nv">← Migration workspaces</a>
+    <a href="/" class="nv {% if path == '/' %}on{% endif %}" {% if path == '/' %}aria-current="page"{% endif %}>Overview</a>
+    <details class="side-fold"{% if path in ('/setup','/migration-setup','/firm-knowledge','/platform-knowledge','/models','/canonical-model') %} open{% endif %}><summary class="sh">Setup</summary>
+    <a href="/setup" class="nv {% if path == '/setup' %}on{% endif %}" {% if path == '/setup' %}aria-current="page"{% endif %}>Setup overview</a>
+    <a href="/migration-setup" class="nv {% if path == '/migration-setup' %}on{% endif %}" {% if path == '/migration-setup' %}aria-current="page"{% endif %}>Workspace configuration</a>
+    <a href="/firm-knowledge" class="nv {% if path == '/firm-knowledge' %}on{% endif %}" {% if path == '/firm-knowledge' %}aria-current="page"{% endif %}>Firm knowledge</a>
+    <a href="/platform-knowledge" class="nv {% if path == '/platform-knowledge' %}on{% endif %}" {% if path == '/platform-knowledge' %}aria-current="page"{% endif %}>Platform knowledge</a>
+    <a href="/models" class="nv {% if path == '/models' %}on{% endif %}" {% if path == '/models' %}aria-current="page"{% endif %}>Target &amp; canonical models</a>
+    <a href="/canonical-model" class="nv {% if path == '/canonical-model' %}on{% endif %}" {% if path == '/canonical-model' %}aria-current="page"{% endif %}>Canonical model</a>
+    </details>
+    {% if pg and pg.steps %}
+    {% set done_n = pg.stages_done %}
+    <div class="sh">{{ pg.facts.name }}</div>
+    <div class="runh">
+      <small>Pipeline run</small>
+      <strong>{{ pg.facts.migration_id }}</strong>
+      <div class="meter"><i style="width:{{ (done_n * 100 / (pg.stages|length))|round|int }}%"></i></div>
+      <div class="sub"><span><b>{{ done_n }}</b> of {{ pg.stages|length }} stages complete</span><span>{{ pg.stage_current }}</span></div>
+      <a class="nx" href="{{ pg.next.href }}" title="{{ pg.next.detail }}">Next: {{ pg.next.label }} →</a>
+    </div>
+    {% set st = {} %}
+    {% for s in pg.stages %}{% if st.update({s.number: s.state}) %}{% endif %}{% endfor %}
+    {% macro stage(ix, name, href, key, owner, active) %}
+      {% set s = st.get(ix, 'todo') %}
+      <a class="stg {% if active %}on{% endif %}" href="{{ href }}" {% if active %}aria-current="page"{% endif %}>
+        <span class="ix">{{ ix }}</span>
+        <span><strong>{{ name }}</strong><small{% if s == 'failed' %} class="bad"{% endif %}>{{ {'done':'Complete','current':'Needs attention','failed':'Failed','todo':'Not started'}[s] }}</small></span>
+        <span class="own" title="Owner persona">{{ owner }}</span>
+        <span class="dot {{ {'done':'approved','current':'review','failed':'failed','todo':''}[s] }}" aria-hidden="true"></span>
+      </a>
+    {% endmacro %}
+    <div class="zg landing"><i></i>Landing</div>
+    {{ stage('01', 'Loader & Inspector', '/entity-sample-files', 'discover', 'MA', path in ('/entity-sample-files', '/entity-selection')) }}
+    <div class="zg staged"><i></i>Staged</div>
+    {{ stage('02', 'Discovery', '/discovery', 'discover', 'MA', path == '/discovery') }}
+    {{ stage('03', 'Business Rules', '/transformation-rules', 'map', 'MA', path in ('/transformation-rules', '/code-sets')) }}
+    <div class="zg transformed"><i></i>Transformed</div>
+    {{ stage('04', 'Schema Mapper', '/agent-pipeline', 'map', 'MA', path in ('/agent-pipeline', '/entity-resolution')) }}
+    {{ stage('05', 'Mapping Validation Review', '/reconciliation', 'validate', 'VS', path == '/reconciliation') }}
+    {{ stage('06', 'Target mapping', '/target-mapping', 'map', 'MA', path == '/target-mapping') }}
+    {{ stage('07', 'Transformation SQL', '/transformation-sql', 'map', 'MA', path == '/transformation-sql') }}
+    <div class="zg dplane"><i></i>Data plane</div>
+    {{ stage('08', 'Publish artifacts', '/publish-artifacts', 'validate', 'MA', path == '/publish-artifacts') }}
+    {{ stage('09', 'ADF Execution', '/execution', 'validate', 'VS', path == '/execution') }}
+    <div class="zg rules"><i></i>Validation</div>
+    {{ stage('10', 'Target validation', '/validation-rules', 'validate', 'VS', path == '/validation-rules') }}
+    {% endif %}
+    <div class="sh">Scope</div>
+    <div class="scope">{% for e in target_scope %}<span>{{ e }}</span>{% else %}<span>Not chosen yet</span>{% endfor %}</div>
+    {% if supporting_scope %}<div class="fh" style="padding:6px 10px">Supporting data added for you: {{ supporting_scope|join(', ') }}.</div>{% endif %}
+    {% endif %}
+    {% endif %}
+  </aside>{% endif %}
+  <main class="main xa-legacy" id="main-content">
+    {% for _ci in (connection_issues() if connection_issues is defined else []) %}<div role="alert" data-testid="connection-banner" style="background:#FEF2F2;color:#7F1D1D;border:1px solid #FECACA;border-left:4px solid #E5484D;border-radius:10px;padding:10px 14px;margin:0 0 12px;font-size:12px;font-weight:700">Connection failed: {{ _ci.name }} after {{ _ci.attempts }} attempts. {{ _ci.message }}</div>{% endfor %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<script type="text/plain" id="xodus-blocked-post">{{ blocked_post_patterns or '' }}</script>
+<script>
+/* In-place actions. A POST form is sent with fetch and only the page content (top bar, rail, main) is swapped, so a click
+   no longer reloads the page: scroll position, open <details> and keyboard focus area stay put. Redirects to other pages,
+   downloads and failed requests degrade to normal navigation or a message. A form can opt out with data-full-reload.
+   A floating toast shows the notice/error because the inline banner sits at the top, out of view. */
+(function () {
+  var busy = false;
+  try { if ("scrollRestoration" in history) history.scrollRestoration = "manual"; } catch (e) {}
+  function toast(text, bad) {
+    if (!text) return;
+    if (bad && document.getElementById("workflow-error-modal")) return;  /* the page already shows this error in its own dialog */
+    var old = document.querySelector("[data-xtoast]"); if (old) old.remove();
+    var d = document.createElement("div");
+    d.setAttribute("role", "status"); d.setAttribute("data-xtoast", "1");
+    d.textContent = text;
+    d.style.cssText = "position:fixed;right:16px;bottom:16px;max-width:420px;z-index:9999;padding:12px 14px;border-radius:10px;font-size:12px;line-height:1.4;box-shadow:0 6px 24px rgba(0,0,0,.18);cursor:pointer;" +
+      (bad ? "background:#FEF2F2;color:#7F1D1D;border:1px solid #FECACA;" : "background:#F0FDFA;color:#134E4A;border:1px solid #99F6E4;");
+    d.onclick = function () { d.remove(); };
+    document.body.appendChild(d);
+    setTimeout(function () { d.remove(); }, 8000);
+  }
+  function toastFromUrl() {
+    var q = new URLSearchParams(location.search), text = q.get("notice") || q.get("error");
+    toast(text, !q.get("notice"));
+  }
+  function size() {
+    var b = document.querySelector(".pbar"), r = document.documentElement.style;
+    if (b) r.setProperty("--ph", b.offsetHeight + "px");
+  }
+  /* Table-style approvals: tick rows, add a note or a change, then submit. Editing a row's
+     change/note ticks it automatically; the header box selects every row in that table. */
+  /* Forms that post to an action this persona may not perform are shown disabled (the server refuses them anyway). */
+  function gateForms() {
+    var BLOCKED; try { var raw = document.getElementById("xodus-blocked-post").textContent.trim(); BLOCKED = raw ? JSON.parse(atob(raw)).map(function (p) { return new RegExp(p); }) : []; } catch (e) { BLOCKED = []; }
+    if (!BLOCKED.length) return;
+    document.querySelectorAll("form").forEach(function (f) {
+      if ((f.getAttribute("method") || "get").toLowerCase() !== "post") return;
+      var path; try { path = new URL(f.getAttribute("action") || location.pathname, location.href).pathname; } catch (e) { return; }
+      if (!BLOCKED.some(function (re) { return re.test(path); })) return;
+      Array.prototype.forEach.call(f.elements, function (el) {
+        if (el.type === "hidden") return;
+        el.disabled = true; el.setAttribute("data-role-blocked", "1");
+        el.title = "Your persona may not do this. Switch persona, or ask the role that owns this step.";
+      });
+    });
+  }
+  function refresh() {
+    var checks = Array.prototype.slice.call(document.querySelectorAll("[data-row-check]"));
+    var n = checks.filter(function (c) { return c.checked; }).length;
+    document.querySelectorAll("[data-selected-count]").forEach(function (el) { el.textContent = n; });
+    document.querySelectorAll("[data-needs-selection]").forEach(function (b) { b.disabled = n === 0 || b.hasAttribute("data-role-blocked"); });
+    document.querySelectorAll("[data-bulk-table]").forEach(function (t) {
+      var rows = t.querySelectorAll("[data-row-check]"), all = t.querySelector("[data-select-all]");
+      if (!all || !rows.length) return;
+      var on = Array.prototype.filter.call(rows, function (c) { return c.checked; }).length;
+      all.checked = on === rows.length; all.indeterminate = on > 0 && on < rows.length;
+    });
+  }
+  document.addEventListener("change", function (ev) {
+    var t = ev.target;
+    if (t.matches && t.matches("[data-select-all]")) {
+      t.closest("table").querySelectorAll("[data-row-check]").forEach(function (c) { c.checked = t.checked; });
+    } else if (t.matches && t.matches("[data-row-input]")) {
+      var tr = t.closest("tr"), c = tr && tr.querySelector("[data-row-check]");
+      if (c && t.value) c.checked = true;
+    }
+    refresh();
+  });
+  document.addEventListener("input", function (ev) {
+    var t = ev.target;
+    if (t.matches && t.matches("[data-row-input]") && t.value) {
+      var tr = t.closest("tr"), c = tr && tr.querySelector("[data-row-check]");
+      if (c && !c.checked) { c.checked = true; refresh(); }
+    }
+  });
+  document.addEventListener("click", function (ev) {
+    var tb = ev.target.closest && ev.target.closest("#themeBtn");
+    if (tb) {
+      var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", next);
+      try { localStorage.setItem("xodus.theme", next); } catch (e) {}
+      return;
+    }
+    var use = ev.target.closest && ev.target.closest("[data-use-rule]");
+    if (use) {
+      var input = use.closest("td").querySelector("input[name^='rule::']");
+      if (input) { input.value = use.getAttribute("data-use-rule"); input.dispatchEvent(new Event("input", {bubbles: true})); }
+    }
+  });
+  function openKeys() {
+    var keys = {};
+    document.querySelectorAll("#main-content details[open]").forEach(function (d) {
+      var s = d.querySelector("summary"); keys[(d.id || "") + "|" + (s ? s.textContent.trim() : "")] = 1;
+    });
+    return keys;
+  }
+  function reopen(keys) {
+    document.querySelectorAll("#main-content details").forEach(function (d) {
+      var s = d.querySelector("summary");
+      if (keys[(d.id || "") + "|" + (s ? s.textContent.trim() : "")]) d.open = true;
+    });
+  }
+  function runScripts(root) {
+    root.querySelectorAll("script").forEach(function (old) {
+      var n = document.createElement("script");
+      Array.prototype.forEach.call(old.attributes, function (a) { n.setAttribute(a.name, a.value); });
+      n.textContent = old.textContent; old.replaceWith(n);
+    });
+  }
+  function swap(doc, url) {
+    var keys = openKeys(), y = window.scrollY;
+    ["#xodus-blocked-post", "header.xtop", ".pbar", ".wrap.app"].forEach(function (sel) {
+      var cur = document.querySelector(sel), nxt = doc.querySelector(sel);
+      if (cur && nxt) cur.replaceWith(document.importNode(nxt, true));
+    });
+    document.title = doc.title || document.title;
+    var u = new URL(url, location.href), q = new URLSearchParams(u.search), text = q.get("notice") || q.get("error"), bad = !q.get("notice");
+    q.delete("notice"); q.delete("error");
+    try { history.replaceState(null, "", u.pathname + (q.toString() ? "?" + q.toString() : "") + u.hash); } catch (e) {}
+    runScripts(document.querySelector(".wrap.app"));
+    gateForms(); reopen(keys); size(); refresh(); enhance();
+    var target = u.hash && document.getElementById(decodeURIComponent(u.hash.slice(1)));
+    if (target) target.scrollIntoView({block: "start"}); else window.scrollTo(0, y);
+    toast(text, bad);
+  }
+  function download(resp) {
+    var cd = resp.headers.get("content-disposition") || "", m = /filename="?([^";]+)"?/i.exec(cd);
+    return resp.blob().then(function (blob) {
+      var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = m ? m[1] : "download";
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+    });
+  }
+  /* In-app confirmation. A form with data-confirm="..." asks inside the page (never the browser's own dialog, which sits outside the
+     platform and blocks automation) and is submitted only after Confirm. */
+  function askConfirm(text, ok) {
+    var prev = document.activeElement;
+    var wrap = document.createElement("div");
+    wrap.setAttribute("data-xconfirm", "1");
+    wrap.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px";
+    var box = document.createElement("div");
+    box.setAttribute("role", "alertdialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", "Please confirm");
+    box.style.cssText = "background:var(--panel,#fff);color:var(--head,#0F172A);border:1px solid var(--line,#E2E8F0);border-radius:14px;max-width:440px;width:100%;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.25)";
+    var h = document.createElement("div"); h.textContent = "Please confirm"; h.style.cssText = "font-size:15px;font-weight:800;margin-bottom:8px";
+    var p = document.createElement("p"); p.textContent = text; p.style.cssText = "font-size:13px;line-height:1.5;margin:0 0 16px;color:var(--muted,#475569)";
+    var row = document.createElement("div"); row.style.cssText = "display:flex;gap:8px;justify-content:flex-end";
+    var no = document.createElement("button"); no.type = "button"; no.className = "btn g"; no.textContent = "Cancel";
+    var yes = document.createElement("button"); yes.type = "button"; yes.className = "btn p"; yes.textContent = "Confirm"; yes.setAttribute("data-xconfirm-ok", "1");
+    function close(go) { document.removeEventListener("keydown", key, true); wrap.remove(); if (prev && prev.focus) try { prev.focus(); } catch (e) {} if (go) ok(); }
+    function key(e) { if (e.key === "Escape") { e.preventDefault(); close(false); } else if (e.key === "Tab") { e.preventDefault(); (document.activeElement === yes ? no : yes).focus(); } }
+    no.onclick = function () { close(false); }; yes.onclick = function () { close(true); };
+    wrap.onclick = function (e) { if (e.target === wrap) close(false); };
+    document.addEventListener("keydown", key, true);
+    row.appendChild(no); row.appendChild(yes); box.appendChild(h); box.appendChild(p); box.appendChild(row); wrap.appendChild(box);
+    document.body.appendChild(wrap); yes.focus();
+  }
+  document.addEventListener("submit", function (ev) {
+    var f = ev.target, sub = ev.submitter;
+    if (!f || !f.getAttribute || !f.hasAttribute("data-confirm") || ev.defaultPrevented) return;
+    if (f.__xok) { f.__xok = false; return; }
+    ev.preventDefault();
+    askConfirm(f.getAttribute("data-confirm"), function () { f.__xok = true; if (f.requestSubmit) f.requestSubmit(sub || undefined); else f.submit(); });
+  }, true);
+  document.addEventListener("submit", function (ev) {
+    var f = ev.target, sub = ev.submitter;
+    if (ev.defaultPrevented || !f || (f.method || "get").toLowerCase() !== "post" || f.hasAttribute("data-full-reload") || busy) return;
+    if (f.target && f.target !== "_self") return;
+    var action = (sub && sub.getAttribute("formaction")) || f.getAttribute("action") || location.pathname + location.search;
+    var url = new URL(action, location.href);
+    if (url.origin !== location.origin || !document.getElementById("main-content") || !window.fetch || !window.DOMParser) return;
+    ev.preventDefault();
+    busy = true; document.body.style.cursor = "progress";
+    var multipart = /multipart/i.test(f.enctype || "");
+    var data = sub ? new FormData(f, sub) : new FormData(f);
+    var body = multipart ? data : new URLSearchParams(data);
+    var held = sub && !sub.disabled ? sub : null; if (held) held.disabled = true;
+    fetch(url.href, {method: "POST", body: body, credentials: "same-origin", redirect: "follow", headers: {"X-Requested-With": "xodus-fetch", "Accept": "text/html,application/json,*/*"}})
+      .then(function (resp) {
+        var type = (resp.headers.get("content-type") || "").toLowerCase();
+        if (/attachment/i.test(resp.headers.get("content-disposition") || "") || /zip|yaml|octet-stream/.test(type)) return download(resp);
+        if (type.indexOf("text/html") === -1) {
+          return resp.text().then(function (t) {
+            var msg = t; try { var j = JSON.parse(t); msg = j.detail || j.message || j.error || (resp.ok ? "Done." : "The request failed."); if (typeof msg !== "string") msg = JSON.stringify(msg); } catch (e) {}
+            toast(String(msg).slice(0, 300), !resp.ok);
+          });
+        }
+        return resp.text().then(function (html) {
+          var doc = new DOMParser().parseFromString(html, "text/html");
+          if (doc.getElementById("main-content")) return swap(doc, resp.redirected ? resp.url : location.href);  /* a direct 200 (e.g. a preview) must not leave an /api/ address in the bar */
+          if (resp.redirected) { location.assign(resp.url); return; }
+          document.open(); document.write(html); document.close();
+        });
+      })
+      .catch(function () { toast("Could not reach the server. Nothing was changed on this page; try again.", true); })
+      .then(function () { busy = false; document.body.style.cursor = ""; if (held) held.disabled = false; });
+  });
+  /* Entity folds: every group of details.ent / details.entity-fold gets Expand all / Collapse all; links to an anchor inside a fold open it;
+     long intro text is clamped to a few lines with a More toggle so pages open compact. */
+  function openForHash() {
+    var id = decodeURIComponent((location.hash || "").slice(1)); if (!id) return;
+    var el = document.getElementById(id), d = el && el.closest("details");
+    while (d) { d.open = true; d = d.parentElement && d.parentElement.closest("details"); }
+    if (el) el.scrollIntoView({block: "start"});
+  }
+  function enhance() {
+    var main = document.getElementById("main-content"); if (!main) return;
+    /* Long pages: each tall section becomes a fold (open by default) so the page can be scanned and collapsed. */
+    var foldable = function (el, head) {
+      if (el.dataset.fold || el.closest("details") || el.offsetHeight < 260 || !head) return;
+      el.dataset.fold = "1";
+      var d = document.createElement("details"); d.className = "ent auto"; d.open = true;
+      var sm = document.createElement("summary"), t = document.createElement("span"); t.className = "en";
+      t.textContent = (head.textContent || "").replace(/\s+/g, " ").trim(); sm.appendChild(t); d.appendChild(sm);
+      head.classList.add("ent-h"); el.parentNode.insertBefore(d, el); d.appendChild(el);
+    };
+    if (main.scrollHeight > window.innerHeight * 2) {
+      main.querySelectorAll(".sgrp").forEach(function (g) { foldable(g, g.querySelector(":scope > .sech h2, :scope > .sech h3")); });
+      main.querySelectorAll(".card").forEach(function (c) { foldable(c, c.querySelector(":scope > h2, :scope > h3, :scope > div:first-child > h2, :scope > div:first-child > h3, :scope > .sech h2, :scope > .sech h3")); });
+    }
+    var seen = [];
+    main.querySelectorAll("details.ent, details.entity-fold").forEach(function (d) {
+      var p = d.parentElement; if (seen.indexOf(p) > -1) return; seen.push(p);
+      var kids = Array.prototype.filter.call(p.children, function (c) { return c.matches("details.ent, details.entity-fold"); });
+      if (kids.length < 2 || p.querySelector(":scope > .ent-bar")) return;
+      var bar = document.createElement("div"); bar.className = "ent-bar";
+      bar.innerHTML = '<span role="button" tabindex="0" class="btn g sm" data-ent-all="1">Expand all</span><span role="button" tabindex="0" class="btn g sm" data-ent-all="0">Collapse all</span>';
+      p.insertBefore(bar, kids[0]);
+    });
+    /* Guidance notes ("Control plane. ...") are kept, but behind one closed "About this stage" fold so the page leads with the work. */
+    main.querySelectorAll(".ins").forEach(function (first) {
+      if (first.dataset.grouped || first.dataset.testid || first.closest("details") || first.querySelector("form, button, input, select")) return;
+      var run = [first], n = first.nextElementSibling;
+      while (n && n.classList.contains("ins") && !n.dataset.testid && !n.querySelector("form, button, input, select")) { run.push(n); n = n.nextElementSibling; }
+      var d = document.createElement("details"); d.className = "notes";
+      var sm = document.createElement("summary"); sm.textContent = "About this stage" + (run.length > 1 ? " (" + run.length + " notes)" : ""); d.appendChild(sm);
+      first.insertAdjacentElement("beforebegin", d); run.forEach(function (r) { r.dataset.grouped = "1"; d.appendChild(r); });
+    });
+    main.querySelectorAll(".ph p, h1 + p, .card > .d, .ins, .exc").forEach(function (el) {
+      if (el.dataset.clamped || el.querySelector("form, button, input, select, table, ul")) return;
+      el.dataset.clamped = "1"; el.classList.add("clamp");
+      if (el.scrollHeight - el.clientHeight < 3) { el.classList.remove("clamp"); return; }
+      var b = document.createElement("button"); b.type = "button"; b.className = "more"; b.textContent = "More"; b.setAttribute("aria-expanded", "false");
+      b.onclick = function () { var open = el.classList.toggle("clamp"); b.textContent = open ? "More" : "Less"; b.setAttribute("aria-expanded", open ? "false" : "true"); };
+      el.insertAdjacentElement("afterend", b);
+    });
+    /* Every stage page ends with the same Back / Continue pair, taken from the stage list in the sidebar (01 to 10). */
+    if (!main.querySelector(".stage-pager")) {
+      var stgs = Array.prototype.slice.call(document.querySelectorAll(".side a.stg")), i = -1;
+      stgs.forEach(function (a, k) { if (a.classList.contains("on")) i = k; });
+      if (i > -1) {
+        var lab = function (a) { var n = a.querySelector(".ix"), t = a.querySelector("strong"); return (n ? n.textContent.trim() + " " : "") + (t ? t.textContent.trim() : ""); };
+        var hasNext = i < stgs.length - 1 && Array.prototype.some.call(main.querySelectorAll("a"), function (a) { return /^Continue to /.test((a.textContent || "").trim()) && a.getAttribute("href") && a.getAttribute("href").split("#")[0].split("?")[0] === stgs[i + 1].getAttribute("href"); });
+        var nav = document.createElement("nav"); nav.className = "stage-pager"; nav.setAttribute("aria-label", "Stage navigation");
+        var h = "";
+        if (i > 0) h += '<a class="btn g" href="' + stgs[i - 1].getAttribute("href") + '">\u2190 ' + lab(stgs[i - 1]) + "</a>"; else h += "<span></span>";
+        if (i < stgs.length - 1 && !hasNext) h += '<a class="btn p" href="' + stgs[i + 1].getAttribute("href") + '">Continue to ' + lab(stgs[i + 1]) + " \u2192</a>";
+        nav.innerHTML = h; main.appendChild(nav);
+      }
+    }
+    main.querySelectorAll(".kpi span").forEach(function (e) { if (!e.title) e.title = (e.textContent || "").replace(/\s+/g, " ").trim(); });
+    /* A stage's closing "Continue to ..." action sits at the right end of its row, the same on every page. */
+    main.querySelectorAll("a.btn, button.btn").forEach(function (a) {
+      if (!/^Continue to /.test((a.textContent || "").trim())) return;
+      var p = a.parentElement; if (p && p.children.length === 1 && p !== main) p.classList.add("foot-right"); else a.classList.add("btn-next");
+    });
+  }
+  document.addEventListener("click", function (ev) {
+    var m = ev.target.closest && ev.target.closest("[data-more-chips]");
+    if (m) {
+      var rest = m.previousElementSibling, open = rest.hasAttribute("hidden");
+      if (open) { rest.removeAttribute("hidden"); m.textContent = "Show fewer"; } else { rest.setAttribute("hidden", ""); m.textContent = "+" + rest.children.length + " more"; }
+      m.setAttribute("aria-expanded", open ? "true" : "false"); return;
+    }
+    var b = ev.target.closest && ev.target.closest("[data-ent-all]"); if (!b) return;
+    var on = b.getAttribute("data-ent-all") === "1";
+    Array.prototype.forEach.call(b.parentElement.parentElement.children, function (c) { if (c.matches && c.matches("details.ent, details.entity-fold")) c.open = on; });
+  });
+  document.addEventListener("keydown", function (ev) {
+    if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches && ev.target.matches("[data-ent-all]")) { ev.preventDefault(); ev.target.click(); }
+  });
+  window.addEventListener("hashchange", openForHash);
+  document.addEventListener("DOMContentLoaded", function () { toastFromUrl(); gateForms(); refresh(); size(); enhance(); openForHash(); });
+  window.addEventListener("resize", size); window.addEventListener("load", size);
+})();
+</script>
+<script src="/static/assistant.js"></script>
 </body>
 </html>

@@ -53,7 +53,9 @@ def review_failure(conn: sqlite3.Connection, run_id: str, idx: int, decision: st
     if cur and cur["status"] == "RESOLVED":
         raise ValueError("This problem is already resolved.")
     now = datetime.now(timezone.utc).isoformat()
-    conn.execute("INSERT OR REPLACE INTO execution_failure_reviews (run_id, failure_idx, status, reason, reviewer, reviewed_utc) VALUES (?, ?, ?, ?, ?, ?)",
+    conn.execute("INSERT INTO execution_failure_reviews (run_id, failure_idx, status, reason, reviewer, reviewed_utc) VALUES (?, ?, ?, ?, ?, ?) "
+                 "ON CONFLICT (run_id, failure_idx) DO UPDATE SET status = excluded.status, reason = excluded.reason, "
+                 "reviewer = excluded.reviewer, reviewed_utc = excluded.reviewed_utc",
                  (run_id, idx, decision, reason.strip()[:500], reviewer, now))
     return {"run_id": run_id, "failure_idx": idx, "status": decision, "failure": failures[idx], "reviewed_utc": now}
 
@@ -63,8 +65,11 @@ def _sanitise(message: str) -> str:
     return re.sub(r"'[^']*'", "'…'", message)
 
 
-def simulate(package: Dict[str, Any], canonical_rows: Dict[str, List[Dict[str, Any]]], outage: bool = False) -> Dict[str, Any]:
-    """Return telemetry for one simulated run of the package. Pure and deterministic."""
+def simulate(package: Dict[str, Any], canonical_rows: Dict[str, List[Dict[str, Any]]], outage: bool = False,
+             lookups: Dict[Any, Dict[str, Any]] = None, outputs: Dict[str, List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    """Return telemetry for one simulated run of the package. Pure and deterministic.
+    If `outputs` is given it is filled with the loaded rows per target table ({table: [{target_column: value}]}) for the stage folder;
+    those values are never part of the returned telemetry, which is stored."""
     if outage:
         return {"status": "FAILED", "error": OUTAGE_MESSAGE, "retryable": True, "entities": {}, "failures": [], "post_checks": [],
                 "totals": {"read": 0, "loaded": 0, "skipped": 0, "failed": 0}}
@@ -83,33 +88,39 @@ def simulate(package: Dict[str, Any], canonical_rows: Dict[str, List[Dict[str, A
             counts = {"read": len(rows), "loaded": 0, "skipped": 0, "failed": 0}
             for row in rows:
                 out: Dict[str, Any] = {}
-                warned = blank_required = False
+                warned = blank_required = hard_fail = False
                 for m in maps:
                     value = row.get(m["canonical_field"])
                     expr = m["transformation"]
                     if expr != "DIRECT_COPY":
                         rule = rules[expr]
-                        value, warning = tr.apply_rule(rule["rule_type"], rule["params"], value, row)
+                        value, warning = tr.apply_rule(rule["rule_type"], rule["params"], value, row, lookups)
+                        strict_hit = bool(warning) and tr.is_strict(rule["rule_type"], rule["params"])
                         if warning:
                             warned = True
+                            hard_fail = hard_fail or strict_hit
                             key = (entity, table, m["target_column"], expr, _sanitise(warning))
                             f = failures.setdefault(key, {"entity": entity, "table": table, "column": m["target_column"], "rule": expr,
                                                           "reason": _sanitise(warning), "rows": 0})
                             f["rows"] += 1
                     out[m["canonical_field"]] = value
-                    if m["required"] and (value is None or str(value).strip() == ""):
+                    if m["required"] and not (expr != "DIRECT_COPY" and strict_hit) and (value is None or str(value).strip() == ""):
                         blank_required = True
                         key = (entity, table, m["target_column"], "REQUIRED_BLANK", "required value blank after transformation")
                         f = failures.setdefault(key, {"entity": entity, "table": table, "column": m["target_column"], "rule": m["transformation"],
                                                       "reason": "required value blank after transformation", "rows": 0})
                         f["rows"] += 1
-                if blank_required:
+                if hard_fail:
+                    counts["failed"] += 1
+                elif blank_required:
                     counts["skipped"] += 1
                 elif warned:
                     counts["failed"] += 1
                 else:
                     counts["loaded"] += 1
                     entity_loaded.append(out)
+                    if outputs is not None:
+                        outputs.setdefault(table, []).append({m["target_column"]: out.get(m["canonical_field"]) for m in maps})
             per_table[table] = counts
         entities[entity] = {"source_rows": len(rows), "tables": per_table}
         loaded_rows[entity] = entity_loaded
@@ -141,6 +152,56 @@ def record_run(conn: sqlite3.Connection, migration_id: str, package: Dict[str, A
                  (rid, migration_id, package["meta"]["package_id"], package["meta"]["package_version"], telemetry["status"], started.isoformat(),
                   datetime.now(timezone.utc).isoformat(), duration_ms, actor, retry_of, json.dumps(telemetry)))
     return rid
+
+
+def attach_stage(conn: sqlite3.Connection, run_id: str, stage: Dict[str, Any]) -> None:
+    """Record where a run's output went (or why it was not written) on the stored telemetry. No record values."""
+    import json
+    row = conn.execute("SELECT telemetry_json FROM execution_runs WHERE run_id = ?", (run_id,)).fetchone()
+    if not row:
+        return
+    telemetry = json.loads(row["telemetry_json"] if hasattr(row, "keys") else row[0])
+    telemetry["stage"] = stage
+    conn.execute("UPDATE execution_runs SET telemetry_json = ? WHERE run_id = ?", (json.dumps(telemetry), run_id))
+
+
+def attach_curated(conn: sqlite3.Connection, run_id: str, curated: Dict[str, Any]) -> None:
+    """Record that a run was promoted to curated (who, when, which files). No record values."""
+    import json
+    row = conn.execute("SELECT telemetry_json FROM execution_runs WHERE run_id = ?", (run_id,)).fetchone()
+    if not row:
+        return
+    telemetry = json.loads(row["telemetry_json"] if hasattr(row, "keys") else row[0])
+    telemetry["curated"] = curated
+    conn.execute("UPDATE execution_runs SET telemetry_json = ? WHERE run_id = ?", (json.dumps(telemetry), run_id))
+
+
+def curation_gate(conn: sqlite3.Connection, run_id: str) -> Dict[str, Any]:
+    """Deterministic check before a run may be promoted to curated. Returns {ok, reasons, reviews}."""
+    import json
+    ensure_table(conn)
+    row = conn.execute("SELECT telemetry_json FROM execution_runs WHERE run_id = ?", (run_id,)).fetchone()
+    if not row:
+        return {"ok": False, "reasons": ["Run not found."], "reviews": {}}
+    t = json.loads(row["telemetry_json"])
+    reasons: List[str] = []
+    if not (t.get("stage") or {}).get("written"):
+        reasons.append("The run has no stage output to curate.")
+    if t.get("status") not in ("SUCCEEDED", "PARTIAL_SUCCESS"):
+        reasons.append(f"Run status is {t.get('status')}; only SUCCEEDED or PARTIAL_SUCCESS runs can be curated.")
+    if (t.get("curated") or {}).get("promoted"):
+        reasons.append("This run is already curated.")
+    failed = [c.get("scenario_id") for c in t.get("post_checks", []) if c.get("status") == "FAIL"]
+    if failed:
+        reasons.append(f"{len(failed)} target validation check(s) failed: {', '.join(map(str, failed))}.")
+    reviews = {r["failure_idx"]: r["status"] for r in conn.execute("SELECT failure_idx, status FROM execution_failure_reviews WHERE run_id = ?", (run_id,)).fetchall()}
+    open_n = len(t.get("failures", [])) - len(reviews)
+    if open_n > 0:
+        reasons.append(f"{open_n} problem(s) have not been reviewed yet.")
+    counts: Dict[str, int] = {}
+    for v in reviews.values():
+        counts[v] = counts.get(v, 0) + 1
+    return {"ok": not reasons, "reasons": reasons, "reviews": counts}
 
 
 def list_runs(conn: sqlite3.Connection, migration_id: str, limit: int = 10) -> List[Dict[str, Any]]:

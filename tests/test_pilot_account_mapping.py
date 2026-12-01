@@ -5,6 +5,7 @@ from pathlib import Path
 from control_plane.services.profiler import SourceDataProfiler
 from agents.discovery.schema_mapper_agent import SchemaMapperAgent
 from control_plane.db import init_db, get_db_connection
+from control_plane import file_store
 import ui.state as state_module
 from ui.state import WorkspaceStateStore
 
@@ -35,10 +36,10 @@ def test_schema_mapper_account_pilot():
 
     record0 = res["mapped_records"][0]
     assert record0["ACCT_NUM"] == "ACC-99812"
-    assert record0["CUSTODIAN_CODE"] == "SCHWAB"
-    assert record0["REP_CODE"] == "REP-9981"
-    assert record0["REG_TYPE"] == "INDIVIDUAL"
-    assert record0["OPEN_DATE"] == "2021-03-15"
+    assert record0["CUSTODIAN_CODE"] == "SCHW"  # no built-in value map: codes change only through approved rules
+    assert str(record0["REP_CODE"]) == "9981"
+    assert record0["REG_TYPE"] == "INDV_TAXABLE"
+    assert record0["OPEN_DATE"] == "03/15/2021"  # no built-in date rule by field name: a date format is a governed rule
 
 
 def test_missing_mandatory_fields_penalty():
@@ -50,7 +51,8 @@ ACC-101,SCHW,SOMETHING"""
 
     assert res["status"] == "WARNING_INCOMPLETE"
     assert "UNKNOWN_EXTRA_FIELD" in res["unmapped_fields"]
-    assert "REP_CODE" in res["missing_required"]
+    assert "REP_CODE" not in res["missing_required"]  # optional since contract 1.1.0
+    assert "REG_TYPE" in res["missing_required"]
     assert "OPEN_DATE" in res["missing_required"]
     assert res["confidence_score"] < 0.70
     assert any("Missing required canonical fields" in w for w in res["warnings"])
@@ -65,7 +67,7 @@ def test_uploaded_source_file_is_persisted_and_reusable(tmp_path, monkeypatch):
     assert record["status"] == "UPLOADED"
     assert record["row_count"] == 3
     assert record["column_count"] == 5
-    assert Path(stored_path).read_bytes() == SAMPLE_CSV
+    assert file_store.read_bytes(stored_path) == SAMPLE_CSV
     assert store.entity_sample_files["Account"]["stored_path"] == stored_path
 
 
@@ -84,7 +86,7 @@ def test_account_source_roles_keep_separate_files_and_lineage(tmp_path, monkeypa
     assert account_type["entity_name"] == "Account"
     assert account_type["migration_id"]
     assert account_type["filename"] == "account_type.csv"
-    assert Path(account_type["stored_path"]).read_bytes() == account_type_csv
+    assert file_store.read_bytes(account_type["stored_path"]) == account_type_csv
     assert store.entity_sample_files["Account"]["stored_path"] == master["stored_path"]
     assert store.entity_source_files["Account"]["NAME_ADDRESS"]["stored_path"] == name_address["stored_path"]
     assert store.entity_source_files["Account"]["ACCOUNT_TYPE"]["stored_path"] == account_type["stored_path"]

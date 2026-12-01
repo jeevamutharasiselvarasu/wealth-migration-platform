@@ -1,0 +1,6 @@
+{# Stage 10 is two parts: the staged data in the XODUS database (before anything is promoted), and the live promotion with its own validation. #}
+<nav class="mt-2 flex flex-wrap gap-2" aria-label="Stage 10 parts" data-testid="stage10-tabs">
+  <a href="/validation-rules?part=staged" class="btn {{ 'p' if part != 'live' else 'g' }} sm" {% if part != 'live' %}aria-current="page"{% endif %} data-testid="tab-staged">1 · Staged target validation</a>
+  <a href="/validation-rules?part=live" class="btn {{ 'p' if part == 'live' else 'g' }} sm" {% if part == 'live' %}aria-current="page"{% endif %} data-testid="tab-live">2 · Live promotion and validation</a>
+</nav>
+<p class="mt-1 text-[11px] text-[#5A6A88]">{% if part == 'live' %}After sign-off: promote the batch into the live tables, then check what landed there.{% else %}Before anything reaches the live tables: validation by wave, your rules, and the predefined checks on the staged data. Sign off here, then continue to the live promotion.{% endif %}</p>

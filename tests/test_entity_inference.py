@@ -30,7 +30,7 @@ def test_demo_manifest_source_files_have_entity_inference_evidence():
     from control_plane.services.source_file_adapter import read_source_records
 
     root = Path(__file__).resolve().parents[1]
-    manifest = json.loads((root / "demo_data" / "demo_migration.json").read_text(encoding="utf-8"))
+    manifest = json.loads((root / "tests" / "fixtures" / "sample_migration.json").read_text(encoding="utf-8"))
     assert manifest["source_files"], "Demo manifest must contain source files"
 
     for item in manifest["source_files"]:
@@ -45,3 +45,12 @@ def test_demo_manifest_source_files_have_entity_inference_evidence():
             f"{path.name} needs more entity evidence: {result}"
         )
 
+
+
+def test_contact_file_with_household_membership_columns_is_client_not_household():
+    from control_plane.services.entity_classification_agent import classify_source_file
+    headers = ["HouseholdId", "ContactId", "FirstName", "LastName", "DateOfBirth", "TaxId", "HouseholdOrder", "HouseholdRelationshipType", "Email"]
+    rows = [{"HouseholdId": f"H{i}", "ContactId": f"C{i}", "FirstName": "A", "LastName": "B", "DateOfBirth": "1980-01-01",
+             "TaxId": "x", "HouseholdOrder": "1", "HouseholdRelationshipType": "Primary", "Email": "a@b.c"} for i in range(5)]
+    result = classify_source_file(headers, rows)
+    assert result["entity"] == "Client"

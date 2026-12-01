@@ -1,36 +1,35 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="space-y-6 max-w-6xl">
-    <!-- Step Banner -->
-    <div class="flex justify-between items-center bg-white p-5 rounded-2xl border border-[#d9e3f5] shadow-sm">
-        <div class="flex items-center space-x-3">
-            <span class="h-9 w-9 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center text-sm font-mono shadow-sm">K</span>
-            <div>
-                <h1 class="text-lg font-bold text-[#152c6b]">Knowledge assets & discovery form</h1>
-                <p class="text-xs text-[#5a6a88]">Capture firm context and governance thresholds. P0 does not assign migration waves.</p>
-            </div>
+<div class="page" style="padding-block:0">
+  {% include "_setup_tabs.html" %}
+  {% if notice %}<div class="ins" data-testid="knowledge-notice">{{ notice }}</div>{% endif %}
+  {% if error %}<div class="exc" style="background:var(--bad-bg);color:var(--bad);border-left-color:var(--bad)" role="alert">{{ error }}</div>{% endif %}
+    <div class="ph">
+        <div>
+            <div class="ey dm">Governance inputs · Firm knowledge</div>
+            <h1>Knowledge assets &amp; discovery form</h1>
+            <p>Capture firm context and governance thresholds.</p>
+            <p class="text-[11px] text-[#5A6A88]">These documents belong to this migration only. Knowledge shared by every migration (vocabularies, canonical contract) is under <a href="/platform-knowledge" class="font-bold text-blue-700">Platform knowledge</a>.</p>
         </div>
-        <div class="text-right text-[11px] font-mono text-[#5a6a88]">
-            Last Saved: <span class="text-blue-600 font-semibold">{{ form.last_updated }}</span>
-        </div>
+        <span class="chip mono">Last saved: {{ form.last_updated }}</span>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <!-- Built-In Core Wealth Kernel Panel -->
-        <div class="bg-white rounded-2xl border border-[#d9e3f5] p-6 space-y-4 shadow-sm">
-            <div class="flex justify-between items-center border-b border-[#e9eff9] pb-3">
+        <div class="card" style="display:grid;gap:14px;align-content:start">
+            <div style="display:grid;gap:8px;justify-items:start">
                 <div>
-                    <h2 class="text-xs font-bold uppercase text-blue-700 tracking-wider">Built-In Wealth Kernel</h2>
-                    <p class="text-[10px] text-[#8a97b2]">Core Knowledge & Invariants</p>
+                    <h3 style="font-size:15px">Canonical model</h3>
+                    <p class="text-[10px] text-[#8a97b2]">The entities this platform maps into</p>
                 </div>
-                <a href="/canonical-changes" class="bg-blue-50 text-blue-700 border border-blue-200 text-[9px] px-2 py-0.5 rounded font-mono font-bold no-underline">CHANGES VIA CANONICAL CHANGE REQUESTS →</a>
+                <a href="/canonical-changes" class="chip b" style="white-space:normal">Changes via canonical change requests →</a>
             </div>
 
             <div class="bg-[#f8fafc] p-3.5 rounded-xl border border-[#e2e8f0] space-y-2 text-xs">
-                <div class="flex justify-between items-center"><span class="font-bold text-[#1c2a4a]">P0 Canonical Entity Scope</span><span class="text-[9px] text-[#8a97b2] font-mono">FIXED</span></div>
-                <div class="text-[11px] text-[#5a6a88]">Account · Client · Household</div>
-                <p class="text-[10px] text-[#5a6a88]">Sleeve allocation, performance reconciliation, AUM drift gates, trading, and target packaging are outside this phase.</p>
+                <div class="flex justify-between items-center"><span class="font-bold text-[#1c2a4a]">Canonical entities</span><span class="text-[9px] text-[#8a97b2] font-mono">FROM THE FIRM CONFIGURATION</span></div>
+                <div class="text-[11px] text-[#5a6a88]">{{ pilot_entities|join(" · ") }}</div>
+                <p class="text-[10px] text-[#5a6a88]">Which of these a migration populates is chosen on Workspace configuration, from what the target system receives. Anything the canonical model lacks is raised as a change request.</p>
             </div>
 
             <!-- Supplementary Data Attachments -->
@@ -38,15 +37,40 @@
                 <h3 class="text-xs font-bold uppercase text-[#41506b]">Supplementary Data Assets</h3>
                 {% if not can_edit_knowledge %}<p class="rounded-lg bg-[#F8FAFD] p-2 text-[10px] text-[#5A6A88]">Read-only for {{ user_role }}. Migration Analyst or Platform Admin registers knowledge assets.</p>{% endif %}
                 <form action="/api/knowledge/file-upload" method="POST" enctype="multipart/form-data" class="space-y-2"><fieldset {% if not can_edit_knowledge %}disabled{% endif %} class="m-0 min-w-0 space-y-2 border-0 p-0">
-                    <select name="category" aria-label="Knowledge asset category" class="w-full bg-[#f8fafc] border border-[#cbd5e1] rounded-lg px-2.5 py-1.5 text-[11px] text-[#1c2a4a] font-medium">
+                    <select name="category" aria-label="Knowledge asset category" class="input w-full" style="font-size:12px;text-overflow:ellipsis">
                         <option value="data_dictionary">Source Data Dictionary / Schema Contract</option>
                         <option value="business_rules">Business Rules (migration-specific, .md/.txt)</option>
                         <option value="transformation_rule">Transferable Source-to-Canonical Rule (.md/.txt)</option><option value="source_analysis">Current System / Source Analysis</option><option value="mapping_reference">Reusable Mapping Reference</option>
                     </select>
-                    <input type="file" name="file" aria-label="Knowledge asset file" accept=".md,.txt,.csv,.tsv,.json,.xlsx,.xlsm,.xls" required class="block w-full text-[10px] text-[#5a6a88] file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-slate-200 file:text-[#1c2a4a]">
-                    <button type="submit" class="w-full bg-[#e2e8f0] hover:bg-[#cbd5e1] text-[#1c2a4a] font-bold py-1.5 rounded-lg text-xs transition border border-[#cbd5e1]">
+                    <p class="text-[10px] text-[#5A6A88]" data-testid="cell-content-warning">Spreadsheet and CSV cell content is read and stored so it can be searched: attach data dictionaries and mapping specifications, not client data. PDF, Word, PowerPoint, Markdown, text and JSON are read as text.</p>
+                    <input type="file" name="file" aria-label="Knowledge asset file" accept=".md,.txt,.csv,.tsv,.json,.xlsx,.xlsm,.xls,.docx,.pptx,.pdf" required class="input w-full" style="font-size:12px">
+                    <button type="submit" class="btn g sm" style="width:100%;justify-content:center">
                         Attach Data Asset
                     </button>
+                </fieldset></form>
+                <form action="/api/knowledge/confluence" method="POST" class="space-y-2" data-testid="confluence-form"><fieldset {% if not can_edit_knowledge %}disabled{% endif %} class="m-0 min-w-0 space-y-2 border-0 p-0">
+                    <select name="category" aria-label="Confluence page category" class="input w-full" style="font-size:12px;text-overflow:ellipsis">
+                        <option value="data_dictionary">Source Data Dictionary / Schema Contract</option>
+                        <option value="business_rules">Business Rules</option>
+                        <option value="source_analysis">Current System / Source Analysis</option>
+                        <option value="mapping_reference">Reusable Mapping Reference</option>
+                    </select>
+                    <select name="mode" aria-label="What to import" class="input w-full" style="font-size:12px"><option value="page">This page</option><option value="children">This page and the pages below it</option><option value="space">The whole space</option></select>
+                    <input type="url" name="link" aria-label="Confluence link" placeholder="https://yourco.atlassian.net/wiki/spaces/KEY/pages/12345/Title" required class="input w-full" style="font-size:12px">
+                    <button type="submit" class="btn g sm" style="width:100%;justify-content:center">Import from Confluence</button>
+                    {% if confluence_connected %}<p class="text-[10px] text-[#5A6A88]" data-testid="confluence-status">Connected. Read-only. Allowed spaces: {{ confluence_spaces|join(', ') }}. A page imported again changes nothing unless it changed in Confluence.</p>
+                    {% else %}<p class="text-[10px] text-[#5A6A88]" data-testid="confluence-status">Confluence is not connected. Ask a Platform Admin to connect it (Platform knowledge, Knowledge sources); until then only single pages can be read with the server's older token setting.</p>{% endif %}
+                </fieldset></form>
+                <form action="/api/knowledge/web-link" method="POST" class="space-y-2" data-testid="web-link-form"><fieldset {% if not can_edit_knowledge %}disabled{% endif %} class="m-0 min-w-0 space-y-2 border-0 p-0">
+                    <select name="category" aria-label="Web page category" class="input w-full" style="font-size:12px;text-overflow:ellipsis">
+                        <option value="data_dictionary">Source Data Dictionary / Schema Contract</option>
+                        <option value="business_rules">Business Rules</option>
+                        <option value="source_analysis">Current System / Source Analysis</option>
+                        <option value="mapping_reference">Reusable Mapping Reference</option>
+                    </select>
+                    <input type="url" name="url" aria-label="Web page link" placeholder="https://docs.example.com/guide" required class="input w-full" style="font-size:12px">
+                    <button type="submit" class="btn g sm" style="width:100%;justify-content:center">Import web page</button>
+                    <p class="text-[10px] text-[#5A6A88]">{% if web_domains %}Approved sites: {{ web_domains|join(', ') }}.{% else %}No web site is approved yet. Ask a Platform Admin to approve the sites you need.{% endif %} https only; HTML, text, Markdown and PDF.</p>
                 </fieldset></form>
 
                 <div class="space-y-1.5 max-h-64 overflow-y-auto">
@@ -54,6 +78,9 @@
                     <div class="bg-[#f8fafc] p-2 rounded-lg border border-[#e2e8f0] text-[10px] flex justify-between items-center">
                         <span class="font-mono text-blue-700 font-semibold truncate max-w-[140px]">{{ doc.filename }}</span>
                         <span class="text-[#5a6a88]">{{ doc.category }}</span>
+                        {% set st = chunk_stats.get(doc.id|string) %}<span class="text-[#8a97b2]" data-testid="doc-chunks">{% if st %}{{ st.chunks }} chunk(s){% elif doc.indexing_note %}not searchable: {{ doc.indexing_note }}{% else %}not indexed{% endif %}{% if doc.source in ('confluence', 'web') %} · {{ doc.source }}{% endif %}</span>
+                        {% if can_edit_knowledge and doc.source in ('confluence', 'web') and doc.source_url %}<form action="/api/knowledge/resync" method="post" class="m-0"><input type="hidden" name="doc_id" value="{{ doc.id }}"><button class="btn g sm" title="Read the page again; nothing changes unless it did">Re-sync</button></form>{% endif %}
+                        {% if can_edit_knowledge %}<form action="/api/knowledge/remove" method="post" data-confirm="Remove {{ doc.filename }} from this migration? Rules already inferred from it stay in the rule register." class="m-0"><input type="hidden" name="doc_id" value="{{ doc.id }}"><button type="submit" class="btn g sm" aria-label="Remove {{ doc.filename }}">Remove</button></form>{% endif %}
                     </div>
                     {% endfor %}
                 </div>
@@ -61,13 +88,13 @@
         </div>
 
         <!-- Configurable Acquisition Discovery Questionnaire Form -->
-        <div class="lg:col-span-2 bg-white rounded-2xl border border-[#d9e3f5] p-6 space-y-6 shadow-sm">
+        <div class="card lg:col-span-2" style="display:grid;gap:18px;align-content:start">
             <div class="flex justify-between items-center border-b border-[#e9eff9] pb-3">
                 <div>
-                    <h2 class="text-xs font-bold uppercase text-blue-700 tracking-wider">Acquisition Discovery Questionnaire Form</h2>
+                    <h3 style="font-size:15px">Acquisition Discovery Questionnaire Form</h3>
                     <p class="text-[10px] text-[#5a6a88]">Configure firm context and governance gates for source-to-canonical mapping</p>
                 </div>
-                <span class="text-[10px] text-teal-700 bg-teal-50 border border-teal-200 px-2.5 py-0.5 rounded-full font-mono font-semibold">
+                <span class="pill text-teal-700 bg-teal-50 border-teal-200 font-semibold">
                     Interactive Input Mode
                 </span>
             </div>
@@ -75,41 +102,69 @@
             {% if not can_edit_knowledge %}<p class="rounded-lg bg-[#F8FAFD] p-2 text-[10px] text-[#5A6A88]">Read-only for {{ user_role }}. Migration Analyst or Platform Admin submits the questionnaire.</p>{% endif %}
             <form action="/api/knowledge/submit-questionnaire" method="POST" class="space-y-6"><fieldset {% if not can_edit_knowledge %}disabled{% endif %} class="m-0 min-w-0 space-y-6 border-0 p-0">
                 
-                <!-- P0 discovery context: only details that help source-to-canonical mapping -->
+                <!-- Discovery context: only details that help source-to-canonical mapping -->
                 <div class="space-y-3">
                     <h3 class="text-xs font-bold text-[#41506b] uppercase tracking-wider">1. Firm & Source Context</h3>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                         <div>
                             <label class="block font-semibold text-[#1c2a4a] mb-1">Firm Name</label>
-                            <input type="text" name="firm_name" aria-label="Firm name" value="{{ form.firm_name }}" required class="w-full bg-[#f8fafc] border border-[#cbd5e1] rounded-lg px-3 py-2 text-[#1c2a4a]">
+                            <input type="text" name="firm_name" aria-label="Firm name" value="{{ form.firm_name }}" required class="input w-full">
                         </div>
                         <div>
                             <label class="block font-semibold text-[#1c2a4a] mb-1">Source System(s)</label>
-                            <input type="text" name="source_systems" aria-label="Source systems" value="{{ form.source_systems or '' }}" placeholder="e.g. custodian, CRM, portfolio system" class="w-full bg-[#f8fafc] border border-[#cbd5e1] rounded-lg px-3 py-2 text-[#1c2a4a]">
+                            <input type="text" name="source_systems" aria-label="Source systems" value="{{ form.source_systems or '' }}" placeholder="e.g. custodian, CRM, portfolio system" class="input w-full">
                         </div>
                         <div>
                             <label class="block font-semibold text-[#1c2a4a] mb-1">Business / Data Owner</label>
-                            <input type="text" name="business_data_owner" aria-label="Business data owner" value="{{ form.business_data_owner or '' }}" placeholder="Person or team responsible for source definitions" class="w-full bg-[#f8fafc] border border-[#cbd5e1] rounded-lg px-3 py-2 text-[#1c2a4a]">
+                            <input type="text" name="business_data_owner" aria-label="Business data owner" value="{{ form.business_data_owner or '' }}" placeholder="Person or team responsible for source definitions" class="input w-full">
                         </div>
                         <div>
                             <label class="block font-semibold text-[#1c2a4a] mb-1">Mapping Approver</label>
-                            <input type="text" name="mapping_approver" aria-label="Mapping approver" value="{{ form.mapping_approver or '' }}" placeholder="Reviewer who approves canonical mappings" class="w-full bg-[#f8fafc] border border-[#cbd5e1] rounded-lg px-3 py-2 text-[#1c2a4a]">
+                            <input type="text" name="mapping_approver" aria-label="Mapping approver" value="{{ form.mapping_approver or '' }}" placeholder="Reviewer who approves canonical mappings" class="input w-full">
                         </div>
                     </div>
                 </div>
                 <div class="space-y-3 border-t border-[#e9eff9] pt-4">
                     <h3 class="text-xs font-bold text-[#41506b] uppercase tracking-wider">2. Identifier & Relationship Notes</h3>
                     <p class="text-[11px] text-[#5a6a88]">Document source primary keys, foreign keys, and known relationships for Account, Client, and Household. Do not infer or create joins when the source does not document them.</p>
-                    <textarea name="identifier_relationship_notes" aria-label="Identifier and relationship notes" rows="3" placeholder="e.g. source key names, documented account-to-client ownership, household grouping evidence" class="w-full bg-[#f8fafc] border border-[#cbd5e1] rounded-lg px-3 py-2 text-xs text-[#1c2a4a]">{{ form.identifier_relationship_notes or '' }}</textarea>
+                    <textarea name="identifier_relationship_notes" aria-label="Identifier and relationship notes" rows="3" placeholder="e.g. source key names, documented account-to-client ownership, household grouping evidence" class="input w-full">{{ form.identifier_relationship_notes or '' }}</textarea>
                 </div>
                 <div class="flex justify-between items-center border-t border-[#e9eff9] pt-4">
-                    <div class="text-[11px] text-[#5a6a88]">Only source-to-canonical discovery context is captured in P0. Custody, trading, performance, sleeve, AUM wave-sizing, and restricted-model questions are deferred.</div>
-                    <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold px-6 py-2.5 rounded-xl text-xs transition shadow">
+                    <div class="text-[11px] text-[#5a6a88]">Only source-to-canonical discovery context is captured. Custody, trading, performance, sleeve, AUM wave-sizing, and restricted-model questions are deferred.</div>
+                    <button type="submit" class="btn p sm">
                         Save Mapping Context →
                     </button>
                 </div>
             </fieldset></form>
         </div>
     </div>
+        <div class="card" id="retrieval" data-testid="knowledge-search" style="display:grid;gap:12px;margin-top:24px">
+            <div>
+                <h3 style="font-size:15px">Search the knowledge <span class="font-mono text-[10px] font-normal text-sky-800">LOCAL · {{ retrieval.embedder }}</span></h3>
+                <p class="text-[10px] text-[#5A6A88]">Finds the pieces of this migration's documents (and the platform knowledge) closest to your question, with where each came from. It is evidence for a person to read: it never approves or changes anything.</p>
+            </div>
+            <form action="/firm-knowledge#retrieval" method="get" class="flex gap-2"><input name="q" value="{{ search.q }}" class="input" style="min-width:340px" aria-label="Search the knowledge" placeholder="e.g. which field is the custodian account number?"><button class="btn p sm">Search</button></form>
+            {% if search.q %}{% for h in search.hits %}
+            <div class="rounded border border-[#E3EAF6] p-2 text-xs" data-testid="search-hit"><b>{{ h.asset_name }}</b> · {{ h.citation }} <span class="text-[10px] text-[#8A97B2]">score {{ h.score }}{% if h.scope == 'platform' %} · platform knowledge{% endif %}</span>
+                <div class="text-[#41506B]">{{ h.snippet }}</div>
+                {% if can_edit_knowledge %}<form action="/api/knowledge/feedback" method="post" class="mt-1 inline-flex gap-1"><input type="hidden" name="subject" value="Search"><input type="hidden" name="query" value="{{ search.q }}"><input type="hidden" name="return_q" value="{{ search.q }}"><input type="hidden" name="chunk_id" value="{{ h.chunk_id }}"><input type="hidden" name="return_to" value="/firm-knowledge"><button name="verdict" value="helpful" class="btn g sm">Helpful</button><button name="verdict" value="not_helpful" class="btn g sm">Not helpful</button></form>{% endif %}
+            </div>
+            {% else %}<p class="text-xs text-[#5A6A88]" data-testid="search-empty">Nothing close enough was found.</p>{% endfor %}{% endif %}
+            <div class="border-t border-[#e9eff9] pt-3 text-xs" data-testid="retrieval-tuning">
+                <b>Retrieval tuning</b> <span class="text-[10px] text-[#5A6A88]">learns this firm's vocabulary from the Helpful and Not helpful marks, on this server's CPU. A tuned version is used only if it beats untuned search on marks held back from training.</span>
+                {% if retrieval.error %}<p class="mt-1 text-[#5A6A88]">Not available: {{ retrieval.error }}</p>{% else %}
+                <p class="mt-1">{{ retrieval.helpful }} helpful · {{ retrieval.not_helpful }} not helpful · needs {{ retrieval.readiness.min_positive }} helpful marks ({{ retrieval.readiness.eval_positives }} held out so far, {{ retrieval.readiness.min_eval }} needed)</p>
+                {% if can_edit_knowledge %}<form action="/api/knowledge/retrieval/tune" method="post" class="mt-1"><button class="btn g sm" {% if not retrieval.readiness.ready %}disabled{% endif %} data-testid="tune-retrieval">Tune retrieval</button></form>{% endif %}
+                {% if can_edit_knowledge and docs %}<form action="/api/knowledge/index-existing" method="post" class="mt-1"><button class="btn g sm" data-testid="index-existing" title="Make documents registered before search existed searchable, from the text kept with each">Index existing documents</button></form>{% endif %}
+                {% if can_edit_knowledge %}<form action="/api/knowledge/purge" method="post" class="mt-1" data-confirm="Delete this migration's search data (chunks, vectors, Helpful/Not helpful marks and tuned retrieval)? The documents stay registered but can no longer be searched, and this cannot be undone."><button class="btn g sm" data-testid="purge-search-data">Delete this migration's search data</button></form>{% endif %}
+                <div class="mt-3 border-t border-[#e9eff9] pt-2" id="decision-model" data-testid="decision-model"><b>Decision model</b> <span class="text-[10px] text-[#5A6A88]">learns from the mapping suggestions this migration approved and rejected and shows "past decisions suggest" beside pending ones. Advisory only; used only if it beats the agent's own confidence on decisions held back.</span>
+                  {% if retrieval.decisions %}<p class="mt-1">{{ retrieval.decisions.decisions }} decisions ({{ retrieval.decisions.approved }} approved, {{ retrieval.decisions.rejected }} rejected) · needs {{ retrieval.decisions.min_decisions }}, at least {{ retrieval.decisions.min_per_class }} of each, {{ retrieval.decisions.min_eval }} held out ({{ retrieval.decisions.eval }} so far)</p>
+                  {% if can_edit_knowledge %}<form action="/api/knowledge/decision-model/train" method="post" class="mt-1"><button class="btn g sm" {% if not retrieval.decisions.ready %}disabled{% endif %} data-testid="train-decision-model">Learn from decisions</button></form>{% endif %}{% endif %}
+                  {% if retrieval.decision_models %}<table class="mt-2 w-full text-left text-[11px]"><tbody>{% for m in retrieval.decision_models %}<tr data-testid="decision-model-row"><td class="p-1 font-mono">{{ m.model_id }}</td><td class="p-1"><span class="pill {{ 'approved' if m.status == 'ACTIVE' else 'review' }}">{{ m.status }}</span></td><td class="p-1">right on {{ (m.tuned_acc * 100)|round|int }}% of {{ m.n_eval }} held out (agent confidence alone {{ (m.base_acc * 100)|round|int }}%)</td><td class="p-1">{% if m.status == 'ACTIVE' and can_edit_knowledge %}<form action="/api/knowledge/decision-model/retire" method="post"><input type="hidden" name="model_id" value="{{ m.model_id }}"><button class="btn g sm">Stop showing</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}</div>
+                {% if retrieval.models %}<table class="mt-2 w-full text-left text-[11px]"><thead><tr>{% for h in ['Version', 'Status', 'Finds the helpful chunk', 'Untuned', 'Trained on', ''] %}<th class="p-1 font-mono text-[9px] uppercase text-[#8A97B2]">{{ h }}</th>{% endfor %}</tr></thead><tbody>
+                {% for m in retrieval.models %}<tr data-testid="retrieval-model"><td class="p-1 font-mono">{{ m.model_id }}</td><td class="p-1"><span class="pill {{ 'approved' if m.status == 'ACTIVE' else 'review' }}">{{ m.status }}</span></td><td class="p-1">{{ (m.tuned_hit * 100)|round }}% of {{ m.n_eval }} held-out</td><td class="p-1">{{ (m.base_hit * 100)|round }}%</td><td class="p-1">{{ m.n_train }} marks · {{ m.data_hash }}</td>
+                  <td class="p-1">{% if m.status == 'ACTIVE' and can_edit_knowledge %}<form action="/api/knowledge/retrieval/retire" method="post"><input type="hidden" name="model_id" value="{{ m.model_id }}"><button class="btn g sm">Go back to untuned</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}{% endif %}
+            </div>
+        </div>
 </div>
 {% endblock %}

@@ -1,37 +1,120 @@
 {% extends "base.html" %}
 {% block content %}
-<div class="mx-auto max-w-6xl space-y-5">
+<div class="page" style="padding-block:0">
   {% if error %}<div id="workflow-error-modal" role="alertdialog" aria-modal="true" aria-labelledby="workflow-error-title" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
   <section class="w-full max-w-xl rounded-2xl border border-rose-200 bg-white p-5 shadow-2xl">
     <div class="flex items-start gap-3"><div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-100 text-lg font-bold text-rose-700">!</div><div class="min-w-0 flex-1"><h2 id="workflow-error-title" class="text-base font-bold text-slate-900">Action needs attention</h2><p class="mt-2 whitespace-pre-line text-sm leading-6 text-slate-700">{{ error }}</p></div></div>
     <div class="mt-5 flex justify-end"><button type="button" onclick="document.getElementById('workflow-error-modal').remove()" class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white">Review and fix</button></div>
   </section>
 </div>{% endif %}
-  {% if not can_discover %}<div class="mb-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">Read-only for {{ user_role }}: uploading, profiling and mapping generation belong to Migration Analyst or Platform Admin. Entity review and information requests stay available to Domain SME.</div>{% endif %}
-  <section class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm">
-    <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-      <div>
-        <h1 class="text-xl font-bold text-[#152C6B]">Source discovery & entity inference</h1>
-        <p class="mt-2 max-w-3xl text-xs leading-5 text-[#5A6A88]">Upload one or many source files without assigning entities. XODUS attempts inference from headers and file structure first. Optional context can refine results; ambiguous files are flagged for review rather than blocking the whole batch.</p>
-      </div>
+  {% if not can_discover %}<div class="exc">Read-only for {{ user_role }}: uploading, profiling and mapping generation belong to Migration Analyst or Platform Admin. Entity review and information requests stay available to Domain SME.</div>{% endif %}
+  <div class="ph">
+    <div>
+      {% if stage_view == 'load' %}<div class="ey dm">Landing · stage 01</div>{% else %}<div class="ey dm">Staged · stage 02</div>{% endif %}
+      {% if stage_view == 'load' %}<h1>Loader &amp; Inspector</h1>{% else %}<h1>Discovery</h1>{% endif %}
+      {% if stage_view == 'load' %}<p>Connect the source and load the files. Everything that lands is listed here with size, rows and a content hash. Nothing is interpreted at this stage: inference, entity review and cross-file checks happen in 02 Discovery.</p>{% else %}<p>What XODUS found in the loaded files: the entity each file looks like, the evidence, relationships between files, and the registered knowledge assets. A person confirms or rejects each inferred entity. Add or change files in 01 Loader &amp; Inspector.</p>{% endif %}
     </div>
+    {% set _ok = source_uploads|selectattr('inference_approval_status','equalto','APPROVED')|list|length %}{% set _decided = source_uploads|selectattr('inference_approval_status','in',['APPROVED','REJECTED','NOT_REQUIRED'])|list|length %}
+    <div style="display:flex;gap:6px;align-items:flex-start"><span class="chip b">Control plane</span><span class="chip {{ 'g' if source_uploads and _decided == source_uploads|length else 'ex' }}">{{ 'All decided' if source_uploads and _decided == source_uploads|length else 'Needs review' }}</span></div>
+  </div>
+  {% if stage_view == 'load' %}<div class="ins"><b>Control plane.</b> The landing contract. Files are stored as received and hashed; no production data is touched here.</div>{% else %}<div class="ins"><b>Control plane.</b> The source inventory as inferred from headers and sample files. Agent recommendations never approve business meaning.</div>{% endif %}
+  {% if stage_view == 'load' %}
+  <section class="kpis" aria-label="Loader summary">
+    <div class="kpi"><small>Files loaded</small><b>{{ source_uploads|length }}</b><span>{{ 'Azure Blob connection' if acquisition_method == 'AZURE_CONNECTION' else 'uploaded sample files' }}</span></div>
+    <div class="kpi"><small>Rows</small><b>{{ '{:,}'.format(loaded_rows) }}</b><span>across all files</span></div>
+    <div class="kpi"><small>Size</small><b>{{ '%.1f'|format(loaded_kb) }} KB</b><span>as received</span></div>
   </section>
+  {% else %}
+  <section class="kpis" aria-label="Landing summary">
+    <div class="kpi"><small>Files landed</small><b>{{ source_uploads|length }}</b><span>{{ source_uploads|selectattr('inference_approval_status','equalto','APPROVED')|list|length }} confirmed</span></div>
+    <div class="kpi"><small>Awaiting review</small><b>{{ source_uploads|length - _decided }}</b><span>need a person</span></div>
+    <div class="kpi"><small>Entities inferred</small>{% set _inferred = source_uploads|map(attribute='inferred_entity')|reject('equalto','Needs clarification')|reject('none')|unique|list %}<b>{{ _inferred|length }}</b><span>{{ _inferred|sort|join(', ') or 'none yet' }}</span></div>
+  </section>
+  {% endif %}
 
   {% if uploaded_entity %}
-  <div class="rounded-xl border border-teal-200 bg-teal-50 p-4 text-xs text-teal-900"><b>File analysed.</b> The source columns were classified as <b>{{ uploaded_entity }}</b>. Review the inferred file below before running mapping.</div>
+  <div class="ins"><b>File analysed.</b> The source columns were classified as <b>{{ uploaded_entity }}</b>. Review it in <a href="/discovery" class="text-blue-700 font-bold">02 Discovery</a> before running mapping.</div>
   {% endif %}
   {% if notice %}
-  <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">{{ notice }}</div>
+  <div class="exc">{{ notice }}</div>
   {% endif %}
 
-  <section id="discovered-source-inventory" class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm">
-    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E9EFF9] pb-3"><div><h2 class="font-bold text-[#152C6B]">Discovered source inventory · {{ source_uploads|length }} files</h2><p class="mt-1 text-xs text-[#5A6A88]">Multiple source files can belong to the same entity. XODUS automatically classifies and profiles each uploaded file, then recommends canonical mappings with evidence. Review and approve or reject the inferred entity here; agent recommendations never auto-approve business meaning.</p></div><div class="flex flex-wrap gap-2">{% if can_discover %}<form action="/api/entities/map-approved-files" method="post"><button class="rounded-lg bg-[#2563EB] px-3 py-2 text-xs font-bold text-white hover:bg-blue-700">Profile approved files & generate mappings →</button></form>{% endif %}<a href="/agent-pipeline#pending-mappings" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700">Open Mapping Studio →</a></div></div>
+  {% if stage_view == 'load' %}
+  <section class="card" id="source-connection">
+    <h3 style="font-size:16px">Source connection <span class="font-mono text-[10px] font-normal text-[#8A97B2]">from Azure connection</span></h3>
+    {% if acquisition_method == 'AZURE_CONNECTION' %}
+    <div class="tw"><table><tbody>
+      <tr><th style="width:220px">Source</th><td>Azure Blob / ADLS storage</td></tr>
+      <tr><th>Storage account</th><td class="font-mono">{{ (blob.account ~ ' (local emulator)' if blob.emulator else blob.account) if blob and blob.account else ((azure_cfg and azure_cfg.storage_account) or 'set on the server') }}</td></tr>
+      <tr><th>Source folder</th><td class="font-mono">{{ (blob.container ~ '/' ~ blob.firm_folder) if blob else 'not set' }}</td></tr>
+      <tr><th>Access method</th><td>Storage connection string (read from the server)</td></tr>
+      <tr><th>Connection status</th><td>{% if blob %}<span class="chip {{ 'ok' if blob.reachable else 'ex' }}">{{ 'Reachable' if blob.reachable else 'Not reachable' }}</span> blob storage is checked each time this page loads. {% else %}<span class="chip ex">{% if azure_cfg and azure_cfg.status == 'CONNECTED' %}Connected{% elif azure_cfg %}Recorded, not verified{% else %}Not set up{% endif %}</span> {% endif %}<span class="text-[#5A6A88]">Set up by the Platform Admin.</span></td></tr>
+    </tbody></table></div>
+    {% else %}
+    <p class="d" style="margin:6px 0 0">Source files are uploaded directly (representative sample files). To read from Azure Blob storage instead, choose the platform's Azure source storage in Setup (the Platform Admin sets the storage up).</p>
+    {% endif %}
+    <p class="mt-3"><a href="/migration-setup" class="btn g sm">Change source connection in Setup →</a></p>
+  </section>
+  {% endif %}
+
+  {% if stage_view == 'load' %}
+  <details class="dgroup" open><summary class="dsum">＋ Add source files <span class="ml-2 text-xs font-medium text-[#5A6A88]">upload CSV, TSV, Excel or JSON</span></summary>
+  {% if acquisition_method == 'AZURE_CONNECTION' %}
+  <section class="card" id="blob-source" data-testid="blob-source">
+    <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="font-bold text-[#152C6B]" style="font-size:16px">Source files in Azure Blob storage {% if blob and blob.emulator %}<span class="chip ex">Local emulator (Azurite)</span>{% endif %}</h2>
+      </div>
+    {% if not blob or not blob.configured %}
+    <p class="d" style="margin:8px 0 0">No blob storage is configured on the server (<span class="font-mono">AZURE_BLOB_CONNECTION_STRING</span>). Upload sample files instead by choosing that option in Setup.</p>
+    {% elif not blob.reachable %}
+    <p class="d" style="margin:8px 0 0;color:var(--bad)">{{ blob.detail }}</p>
+    {% else %}
+    <p class="d" style="margin:8px 0 0">Container <span class="font-mono">{{ blob.container }}</span>, folder <span class="font-mono">{{ blob.firm_folder }}</span> · {{ blob.blobs|length }} source file(s) found{% if not blob.container_exists %} · {{ blob.detail|trim('.') }}{% endif %}. Loading runs the same intake as an upload; entity review happens in Discovery.</p>
+    {% if not blob.layout_ready %}<p class="d" style="color:var(--bad)">The folder structure is not in place yet. A Platform Admin creates it under platform setup (Azure connection).</p>{% endif %}
+    {% if blob.tree %}<details class="mt-2"><summary class="cursor-pointer text-xs font-bold text-[#152C6B]">Folder structure</summary>{% include "_blob_tree.html" %}</details>{% endif %}
+    {% if blob.blobs %}
+    <form action="/api/blob/load" method="post" class="mt-2">
+      <div class="tw"><table><thead><tr>{% if can_discover %}<th style="width:28px"></th>{% endif %}<th>Blob</th><th>Size</th><th>Modified</th><th>State</th></tr></thead><tbody>
+        {% for b in blob.blobs %}<tr>{% if can_discover %}<td><input type="checkbox" name="blob" value="{{ b.name }}" aria-label="Select {{ b.name }}" {% if b.state != 'loaded' %}checked{% endif %}></td>{% endif %}<td class="font-mono">{{ b.name }}</td><td>{{ '%.1f'|format(b.size / 1024) }} KB</td><td>{{ b.modified[:19] }}</td><td>{% if b.state == 'loaded' %}<span class="chip ok">Loaded</span>{% elif b.state == 'changed' %}<span class="chip ex" title="A file with this name is loaded, but its content is different">Changed since loaded</span>{% else %}New{% endif %}</td></tr>{% endfor %}
+      </tbody></table></div>
+      {% if can_discover %}<button class="btn p sm" style="margin-top:8px">Load ticked files</button>{% endif %}
+    </form>
+    {% endif %}
+    {% endif %}
+  </section>
+  {% else %}
+  <section class="card">
+    <div class="flex items-start gap-3"><span class="grid h-9 w-9 flex-none place-items-center rounded-lg bg-blue-600 font-mono text-xs font-bold text-white">IN</span><div><h2 class="font-bold text-[#152C6B]">Add source files</h2><p class="mt-1 text-xs leading-5 text-[#5A6A88]">No entity dropdown is used. Inference is attempted automatically for every file. Source details and dictionaries are optional enrichment—not prerequisites. Each file receives its own classification or review outcome.</p></div></div>
+    {% if can_discover %}
+    <form action="/api/entities/upload-sample-file" method="POST" enctype="multipart/form-data" class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
+      <label class="text-xs font-bold text-[#41506B]">Source files <input type="file" name="files" accept=".csv,.tsv,.xlsx,.xlsm,.xls,.json" multiple required class="mt-2 block w-full rounded-lg border border-[#D9E3F5] bg-[#F8FAFD] p-3 text-xs font-normal"></label>
+      <label class="text-xs font-bold text-[#41506B]">Source system / file purpose (optional) <input type="text" name="source_context" placeholder="e.g. account register export; CRM client master" class="mt-2 w-full rounded-lg border border-[#D9E3F5] p-3 text-xs font-normal"></label>
+      <label class="text-xs font-bold text-[#41506B] md:col-span-2">Data dictionary / column definitions (optional) <textarea name="data_dictionary_notes" rows="2" placeholder="Paste field definitions or provide the key and relationship meaning if headers are ambiguous." class="mt-2 w-full rounded-lg border border-[#D9E3F5] p-3 text-xs font-normal"></textarea></label>
+      <div class="md:col-span-2 flex flex-wrap items-center justify-between gap-3"><span class="text-[10px] leading-5 text-[#8A97B2]">Select multiple files: CSV, TSV, XLSX, XLSM, XLS or JSON. Shared context is optional. Use masked or representative samples.</span><button type="submit" class="btn p">Analyse files & infer entities →</button></div>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
+  </details>
+  {% endif %}
+  {% if stage_view == 'load' %}
+  <section class="card" id="loaded-files">
+    <h3 style="font-size:16px">Loaded files · {{ source_uploads|length }}</h3>
     {% if source_uploads %}
-    <div class="mt-3 overflow-x-auto"><table class="w-full min-w-[620px] text-left"><thead class="border-b border-[#E9EFF9] bg-[#F8FAFD] font-mono text-[9px] uppercase tracking-wider text-[#8A97B2]"><tr><th class="p-3">File</th><th class="p-3">Inferred entity</th><th class="p-3">Shape</th><th class="p-3">Agent evidence & recommendations</th><th class="p-3">Human review</th></tr></thead><tbody class="divide-y divide-[#E9EFF9] text-[11px]">{% for file in source_uploads %}<tr id="source-file-{{ file.file_id }}"><td class="p-3"><div class="font-bold text-[#152C6B]">{{ file.filename }}</div><div class="mt-1 text-[9px] text-[#8A97B2]">{{ file.source_role }}</div></td><td class="p-3"><span class="rounded-md border border-teal-200 bg-teal-50 px-2 py-1 font-bold text-teal-800">{{ file.inferred_entity }}</span></td><td class="p-3 text-[#5A6A88]">{{ file.row_count }} rows · {{ file.column_count }} columns</td><td class="p-3"><span class="font-mono text-[#41506B]">{{ file.inference.status if file.inference else 'INFERRED' }}</span><div class="mt-1 text-[9px] text-[#8A97B2]">{% if file.inference %}Confidence {{ file.inference.confidence }}{% else %}Previously registered{% endif %}</div><div class="mt-1 text-[9px] font-bold {% if file.inferred_entity not in ['Account','Household','Client'] %}
-  <span class="text-[10px] text-amber-700">Clarification required — file retained; refine the classification before approval.</span>
-{% elif not file.scope_eligible %}
-  <span class="text-[10px] text-amber-700">Out of scope — file retained. Re-enable this entity in Migration Setup to review it.</span>
-{% elif file.inference_approval_status == 'APPROVED' %}text-teal-700{% elif file.inference_approval_status == 'REJECTED' %}text-red-700{% else %}text-amber-700{% endif %}">Scope review: {{ file.display_status|default(file.inference_approval_status|default('NOT_REQUIRED')) }}</div>{% if file.inference and file.inference.evidence.get(file.inferred_entity) %}<div class="mt-1 max-w-xs text-[9px] leading-4 text-[#5A6A88]">Evidence: {{ file.inference.evidence.get(file.inferred_entity).matched_fields|join(', ') }}</div>{% endif %}
+    <div class="tw"><table style="min-width:620px"><thead><tr><th>File</th><th>Role</th><th>Rows</th><th>Columns</th><th>Size</th><th>Loaded</th><th>Content hash</th></tr></thead><tbody>
+      {% for file in source_uploads %}<tr><td class="font-bold text-[#152C6B]">{{ file.filename }}</td><td>{{ file.source_role }}</td><td>{{ file.row_count|default('—') }}</td><td>{{ file.column_count|default('—') }}</td><td>{{ '%.1f'|format((file.size_bytes or 0)/1024) }} KB</td><td class="font-mono text-[10px]">{{ (file.uploaded_at or '')[:19] }}</td><td class="font-mono text-[10px]">{{ (file.content_sha256 or '')[:12] }}</td></tr>
+      {% endfor %}
+    </tbody></table></div>
+    <p class="mt-3"><a href="/discovery" class="btn p sm">Continue to Discovery →</a></p>
+    {% else %}<p class="d" style="margin:6px 0 0">No files loaded yet. Add source files below.</p>{% endif %}
+  </section>
+  {% endif %}
+  {% if stage_view != 'load' %}
+  <section id="discovered-source-inventory" class="card">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px"><div><h3 style="font-size:16px">Discovered source inventory · {{ source_uploads|length }} files</h3><p class="d" style="margin:4px 0 0;max-width:760px">Multiple source files can belong to the same entity. XODUS automatically classifies and profiles each uploaded file, then recommends canonical mappings with evidence. Review and approve or reject the inferred entity here; agent recommendations never auto-approve business meaning.</p></div><div style="display:flex;flex-wrap:wrap;gap:8px">{% if can_discover %}<form action="/api/entities/map-approved-files" method="post"><button class="btn p sm">Profile approved files & generate mappings →</button></form>{% endif %}<a href="/agent-pipeline#pending-mappings" class="btn g sm">Open Mapping Studio →</a></div></div>
+    {% if source_uploads %}
+    {% for ent, grp in source_uploads|groupby('inferred_entity') %}{% set g_ok = grp|selectattr('inference_approval_status','equalto','APPROVED')|list|length %}{% set g_rej = grp|selectattr('inference_approval_status','equalto','REJECTED')|list|length %}{% set g_skip = grp|selectattr('inference_approval_status','equalto','NOT_REQUIRED')|list|length %}{% set g_pend = grp|length - g_ok - g_rej - g_skip %}
+    <details class="entity-fold" {% if g_pend %}open{% endif %} style="margin-top:12px"><summary class="cursor-pointer" style="list-style:revert"><b class="text-sm text-[#152C6B]">{{ ent }}</b> <span class="text-[11px] text-[#5A6A88]">· {{ grp|length }} file{{ '' if grp|length == 1 else 's' }} · {{ g_ok }} confirmed{% if g_rej %} · {{ g_rej }} rejected{% endif %}{% if g_skip %} · {{ g_skip }} out of scope or deferred{% endif %}{% if g_pend %} · <b class="text-amber-800">{{ g_pend }} to review</b>{% else %} · all decided{% endif %}</span></summary>
+    <div class="tw"><table data-bulk-table style="min-width:620px"><thead><tr>{% if can_discover %}<th style="width:32px"><input type="checkbox" data-select-all aria-label="Select all pending files"></th>{% endif %}<th>File</th><th>Inferred entity</th><th>Shape</th><th>Agent evidence & recommendations</th><th>Human review</th></tr></thead><tbody>{% for file in grp %}{% set pending_file = can_discover and (file.inference_approval_status not in ['APPROVED', 'REJECTED', 'NOT_REQUIRED'] or (file.inference_approval_status == 'NOT_REQUIRED' and file.inferred_entity not in pilot_entities)) %}<tr id="source-file-{{ file.file_id }}">{% if can_discover %}<td>{% if pending_file %}<input type="checkbox" form="files-review" name="files" value="{{ file.file_id }}" data-row-check aria-label="Select {{ file.filename }}">{% endif %}</td>{% endif %}<td><div class="font-bold text-[#152C6B]">{{ file.filename }}</div><div class="mt-1 text-[9px] text-[#8A97B2]">{{ file.source_role }}</div></td><td><span class="chip g">{{ file.inferred_entity }}</span></td><td>{{ file.row_count }} rows · {{ file.column_count }} columns</td><td><span class="font-mono text-[#41506B]">{{ file.inference.status if file.inference else 'INFERRED' }}</span><div class="mt-1 text-[9px] text-[#8A97B2]">{% if file.inference %}Confidence {{ file.inference.confidence }}{% else %}Previously registered{% endif %}</div>{% if file.inferred_entity not in pilot_entities and file.inference_approval_status != 'NOT_REQUIRED' %}<div class="mt-1"><span class="text-[10px] text-amber-700">Clarification required — file retained; refine the classification before approval.</span></div>{% elif not file.scope_eligible %}<div class="mt-1"><span class="text-[10px] text-amber-700">Out of scope — file retained. Re-enable this entity in Migration Setup to review it.</span></div>{% endif %}<div class="mt-1 text-[9px] font-bold {% if file.inference_approval_status == 'APPROVED' %}text-teal-700{% elif file.inference_approval_status == 'REJECTED' %}text-red-700{% elif file.inference_approval_status == 'NOT_REQUIRED' %}text-[#5A6A88]{% else %}text-amber-700{% endif %}">Scope review: {{ file.display_status|default(file.inference_approval_status|default('NOT_REQUIRED')) }}</div>{% if file.inference and file.inference.evidence.get(file.inferred_entity) %}<div class="mt-1 max-w-xs text-[9px] leading-4 text-[#5A6A88]">Evidence: {{ file.inference.evidence.get(file.inferred_entity).matched_fields|join(', ') }}</div>{% endif %}{% from "_evidence.html" import evidence_panel %}{{ evidence_panel((file_evidence or {}).get(file.file_id|string), '/discovery', can_give_feedback) }}
 {% if file.agent_analysis %}
 <details class="mt-2"><summary class="cursor-pointer text-[11px] font-bold text-blue-800">Evidence &amp; suggested fields</summary>
 <div class="mt-2 rounded-lg border border-blue-100 bg-blue-50 p-2">
@@ -45,43 +128,39 @@
 </div>
 </details>
 {% endif %}
-</td><td class="p-3">
+</td><td>
 {% if file.inference_approval_status == 'APPROVED' %}
 {% if can_discover %}
-  <form action="/api/entities/map-uploaded-file" method="post"><input type="hidden" name="entity_name" value="{{ file.inferred_entity }}"><input type="hidden" name="file_id" value="{{ file.file_id }}"><button class="rounded-lg bg-[#2563EB] px-3 py-2 text-[10px] font-bold text-white hover:bg-blue-700">Profile & suggest mappings</button></form>
+  <form action="/api/entities/map-uploaded-file" method="post"><input type="hidden" name="entity_name" value="{{ file.inferred_entity }}"><input type="hidden" name="file_id" value="{{ file.file_id }}"><button class="btn p sm">Profile & suggest mappings</button></form>
 {% else %}<span class="text-[10px] text-teal-700">Approved — mappings are generated by a Migration Analyst.</span>{% endif %}
 {% elif file.inference_approval_status == 'REJECTED' %}
   <span class="text-[10px] text-red-700">Rejected — upload a corrected sample or provide clarification.</span>
 {% else %}
 {% if can_discover %}
-  <form action="/api/entities/confirm-inference" method="post" class="min-w-[190px] space-y-2">
-    <input type="hidden" name="entity_name" value="{{ file.inferred_entity }}">
-    <input type="hidden" name="file_id" value="{{ file.file_id }}">
-    {% if file.inferred_entity not in ['Account','Household','Client'] or not file.scope_eligible or (file.inference or {}).get('status') == 'NEEDS_REVIEW' %}
-    <label class="block text-[9px] font-bold text-[#5A6A88]">Classify this file as
-      <select name="target_entity" required class="mt-1 w-full rounded border border-[#D9E3F5] bg-white p-2 text-[10px]">
-        <option value="">Choose Account, Household, Client, relationship or out of scope…</option>
-        {% for candidate in ['Account','Household','Client'] %}
-        {% if candidate in in_scope_entities %}<option value="{{ candidate }}">{{ candidate }}</option>{% endif %}
-        {% endfor %}
+  <div class="min-w-[220px] space-y-2">
+    <input type="hidden" form="files-review" name="entity::{{ file.file_id }}" value="{{ file.inferred_entity }}">
+    {% set needs_class = file.inferred_entity not in pilot_entities or not file.scope_eligible or (file.inference or {}).get('status') == 'NEEDS_REVIEW' %}
+    <label class="block text-[9px] font-bold text-[#5A6A88]">{% if needs_class %}Classify this file as{% else %}Change entity (if wrong){% endif %}
+      <select form="files-review" name="change::{{ file.file_id }}" data-row-input aria-label="Entity for {{ file.filename }}" class="mt-1 w-full rounded border border-[#D9E3F5] bg-white p-2 text-[10px]">
+        <option value="">{% if needs_class %}Choose Account, Household, Client, relationship or out of scope…{% else %}Confirm as {{ file.inferred_entity }}{% endif %}</option>
+        {% for candidate in pilot_entities %}{% if candidate in in_scope_entities and (needs_class or candidate != file.inferred_entity) %}<option value="{{ candidate }}">{{ candidate }}</option>{% endif %}{% endfor %}
         <option value="RELATIONSHIP_DEFERRED">Relationship file (deferred, note required)</option>
         <option value="OUT_OF_SCOPE">Out of scope</option>
       </select>
     </label>
-    {% else %}<input type="hidden" name="target_entity" value="{{ file.inferred_entity }}">{% endif %}
-    <label class="block text-[9px] text-[#5A6A88]">Reviewer note (required for rejection)<input name="comments" placeholder="Explain classification or rejection" class="mt-1 w-full rounded border border-[#D9E3F5] p-2 text-[10px]"></label>
-    <div class="flex flex-wrap gap-1"><button name="decision" value="APPROVE" class="rounded-lg bg-teal-700 px-2 py-2 text-[10px] font-bold text-white">Confirm classification</button><button name="decision" value="REJECT" onclick="return confirm('Reject this source file? It will remain in the inventory as rejected.')" class="rounded-lg border border-red-200 bg-white px-2 py-2 text-[10px] font-bold text-red-700">Reject file</button></div>
-  </form>
+    <input form="files-review" name="note::{{ file.file_id }}" data-row-input placeholder="Comment (required for rejection)" aria-label="Note for {{ file.filename }}" class="w-full rounded border border-[#D9E3F5] p-2 text-[10px]">
+  </div>
 {% else %}<span class="text-[10px] text-amber-700">Awaiting classification by a Migration Analyst or Platform Admin.</span>{% endif %}
 {% endif %}
-</td></tr>{% endfor %}</tbody></table></div>
+</td></tr>{% endfor %}</tbody></table></div></details>{% endfor %}
+    {% if can_discover %}<form id="files-review" action="/api/entities/review-selected" method="post" data-bulk-bar class="gate" style="margin-top:12px"><span class="text-[10px] text-[#5A6A88]"><b data-selected-count>0</b> selected</span><input name="common_note" placeholder="Note for every selected row without its own" aria-label="Note for all selected" class="input" style="width:260px"><button name="decision" value="APPROVE" data-needs-selection class="btn ok sm">Confirm selected</button><button name="decision" value="REJECT" data-needs-selection class="btn g sm">Reject selected</button><span class="text-[10px] text-[#8A97B2]">A reason is required to reject a file. Tick the header box to select every pending file.</span></form>{% endif %}
     {% else %}
     <div class="mt-4 rounded-xl border border-dashed border-[#C3D2EC] bg-[#F8FAFD] p-8 text-center"><div class="font-bold text-[#152C6B]">No source files discovered yet</div><p class="mt-1 text-xs text-[#5A6A88]">Add a sample file or configure the Azure source connection to begin discovery.</p></div>
     {% endif %}
   </section>
 
   {% if cross_file %}
-  <section class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm" id="cross-file-analysis">
+  <section class="card" id="cross-file-analysis">
     <h2 class="text-sm font-bold text-[#152C6B]">Cross-file analysis <span class="font-mono text-[10px] font-normal text-[#8A97B2]">{{ cross_file.files_analyzed }} files</span></h2>
     <p class="mt-1 text-xs text-[#5A6A88]">Evidence for review: how the uploaded files relate. Counts and column names only; no values are shown and nothing is merged for you.</p>
     {% if cross_file.duplicate_files %}<div class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"><b>Duplicate files</b>{% for d in cross_file.duplicate_files %}<div>{{ d.files|join(' and ') }}: {{ d.detail }}</div>{% endfor %}</div>{% endif %}
@@ -99,11 +178,11 @@
   </section>
   {% endif %}
 
-  <details class="space-y-3" ><summary class="cursor-pointer rounded-xl border border-[#D9E3F5] bg-white px-5 py-3 text-sm font-bold text-[#152C6B] shadow-sm hover:border-blue-300">Approve all files for an entity <span class="ml-2 text-xs font-medium text-[#5A6A88]">bulk action, only when every file passes the evidence gate</span></summary>
-  <section class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm">
+  <details class="dgroup" ><summary class="dsum">Approve all files for an entity <span class="ml-2 text-xs font-medium text-[#5A6A88]">bulk action, only when every file passes the evidence gate</span></summary>
+  <section class="card">
     <div class="border-b border-[#E9EFF9] pb-3"><h2 class="font-bold text-[#152C6B]">Entity-level scope approval</h2><p class="mt-1 text-xs leading-5 text-[#5A6A88]">Approve all files for an entity in one action when every file has a confident, matching inference and signature-field evidence. If even one file is ambiguous, needs review, or was rejected, the bulk action is blocked and individual review remains available.</p></div>
     <div class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
-      {% for entity in ['Account','Household','Client'] %}
+      {% for entity in pilot_entities %}
       {% set summary = entity_approval_summary.get(entity, {}) %}
       <article class="rounded-xl border border-[#D9E3F5] bg-[#F8FAFD] p-4">
         <div class="flex items-center justify-between"><h3 class="font-bold text-[#152C6B]">{{ entity }}</h3><span class="font-mono text-[9px] text-[#8A97B2]">{{ summary.get('total',0) }} FILES</span></div>
@@ -113,10 +192,10 @@
           <div class="rounded-lg bg-white p-2"><div class="text-sm font-bold text-red-700">{{ summary.get('rejected',0) }}</div><div class="text-[9px] text-[#5A6A88]">Rejected</div></div>
         </div>
         {% if summary.get('total',0) > 0 and can_discover %}
-        <form action="/api/entities/confirm-entity" method="post" class="mt-3 space-y-2" onsubmit="return confirm('Approve every registered {{ entity }} source file in one action? This is allowed only when all files pass the evidence gate.');">
+        <form action="/api/entities/confirm-entity" method="post" class="mt-3 space-y-2" data-confirm="Approve every registered {{ entity }} source file in one action? This is allowed only when all files pass the evidence gate.">
           <input type="hidden" name="entity_name" value="{{ entity }}">
           <input name="comments" aria-label="Approval note" placeholder="Optional approval note" class="w-full rounded-lg border border-[#D9E3F5] bg-white p-2 text-[10px]">
-          <button type="submit" class="w-full rounded-lg bg-teal-700 px-3 py-2.5 text-[10px] font-bold text-white hover:bg-teal-800">Approve all {{ entity }} files →</button>
+          <button type="submit" class="btn ok sm" style="width:100%;justify-content:center">Approve all {{ entity }} files →</button>
         </form>
         {% elif summary.get('total',0) > 0 %}
         <div class="mt-3 rounded-lg border border-dashed border-[#C3D2EC] p-3 text-center text-[10px] text-[#8A97B2]">Entity approval is performed by a Migration Analyst or Platform Admin.</div>
@@ -128,28 +207,7 @@
     </div>
   </section>
   </details>
-
-  <details class="space-y-3" {% if not source_uploads %}open{% endif %}><summary class="cursor-pointer rounded-xl border border-[#D9E3F5] bg-white px-5 py-3 text-sm font-bold text-[#152C6B] shadow-sm hover:border-blue-300">＋ Add source files <span class="ml-2 text-xs font-medium text-[#5A6A88]">upload CSV, TSV, Excel or JSON</span></summary>
-  {% if acquisition_method == 'AZURE_CONNECTION' %}
-  <section class="rounded-2xl border border-amber-200 bg-amber-50 p-5">
-    <div class="flex items-start gap-3"><span class="grid h-9 w-9 place-items-center rounded-lg bg-amber-100 font-mono text-sm font-bold text-amber-800">AZ</span><div><h2 class="font-bold text-amber-900">Azure source connection selected</h2><p class="mt-1 text-xs leading-5 text-amber-900">The setup records the Azure environment and approved access method, but a live connector is not yet verified. Configure managed identity / Key Vault access and connection testing before enabling automated discovery. Do not enter secrets here.</p><a href="/migration-setup" class="mt-3 inline-block rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-amber-900">Review Azure setup →</a></div></div>
-  </section>
-  {% else %}
-  <section class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm">
-    <div class="flex items-start gap-3"><span class="grid h-9 w-9 flex-none place-items-center rounded-lg bg-blue-600 font-mono text-xs font-bold text-white">IN</span><div><h2 class="font-bold text-[#152C6B]">Add source files</h2><p class="mt-1 text-xs leading-5 text-[#5A6A88]">No entity dropdown is used. Inference is attempted automatically for every file. Source details and dictionaries are optional enrichment—not prerequisites. Each file receives its own classification or review outcome.</p></div></div>
-    {% if can_discover %}
-    <form action="/api/entities/upload-sample-file" method="POST" enctype="multipart/form-data" class="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-      <label class="text-xs font-bold text-[#41506B]">Source files <input type="file" name="files" accept=".csv,.tsv,.xlsx,.xlsm,.xls,.json" multiple required class="mt-2 block w-full rounded-lg border border-[#D9E3F5] bg-[#F8FAFD] p-3 text-xs font-normal"></label>
-      <label class="text-xs font-bold text-[#41506B]">Source system / file purpose (optional) <input type="text" name="source_context" placeholder="e.g. account register export; CRM client master" class="mt-2 w-full rounded-lg border border-[#D9E3F5] p-3 text-xs font-normal"></label>
-      <label class="text-xs font-bold text-[#41506B] md:col-span-2">Data dictionary / column definitions (optional) <textarea name="data_dictionary_notes" rows="2" placeholder="Paste field definitions or provide the key and relationship meaning if headers are ambiguous." class="mt-2 w-full rounded-lg border border-[#D9E3F5] p-3 text-xs font-normal"></textarea></label>
-      <div class="md:col-span-2 flex flex-wrap items-center justify-between gap-3"><span class="text-[10px] leading-5 text-[#8A97B2]">Select multiple files: CSV, TSV, XLSX, XLSM, XLS or JSON. Shared context is optional. Use masked or representative samples.</span><button type="submit" class="rounded-xl bg-[#2563EB] px-5 py-3 text-xs font-bold text-white hover:bg-blue-700">Analyse files & infer entities →</button></div>
-    </form>
-    {% endif %}
-  </section>
-  {% endif %}
-  </details>
-
-  <details class="space-y-3" ><summary class="cursor-pointer rounded-xl border border-[#D9E3F5] bg-white px-5 py-3 text-sm font-bold text-[#152C6B] shadow-sm hover:border-blue-300">Knowledge assets registered <span class="ml-2 text-xs font-medium text-[#5A6A88]">mapping evidence, not approvals</span></summary>
+  <details class="dgroup" ><summary class="dsum">Knowledge assets registered <span class="ml-2 text-xs font-medium text-[#5A6A88]">mapping evidence, not approvals</span></summary>
   {% if knowledge_docs %}
   <section class="rounded-2xl border border-teal-100 bg-teal-50 p-4">
     <div class="flex items-center justify-between gap-3"><div><h2 class="text-sm font-bold text-teal-900">Knowledge assets registered for this migration</h2><p class="mt-1 text-xs text-teal-800">These assets are available as mapping evidence; they do not approve a mapping automatically.</p></div><span class="rounded-full border border-teal-200 bg-white px-3 py-1 font-mono text-[9px] text-teal-800">{{ knowledge_docs|length }} ASSETS</span></div>
@@ -157,9 +215,8 @@
   </section>
   {% endif %}
   </details>
-
-  <details class="space-y-3" ><summary class="cursor-pointer rounded-xl border border-[#D9E3F5] bg-white px-5 py-3 text-sm font-bold text-[#152C6B] shadow-sm hover:border-blue-300">What happens when information is missing?</summary>
-  <section class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm">
+  <details class="dgroup" ><summary class="dsum">What happens when information is missing?</summary>
+  <section class="card">
     <h2 class="font-bold text-[#152C6B]">What happens when information is missing?</h2>
     <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
       <div class="rounded-xl bg-[#F8FAFD] p-3"><b class="text-xs text-[#152C6B]">1. Ambiguous entity</b><p class="mt-1 text-xs leading-5 text-[#5A6A88]">Hold the file and request field definitions / key semantics instead of guessing.</p></div>
@@ -168,5 +225,6 @@
     </div>
   </section>
   </details>
+  {% endif %}
 </div>
 {% endblock %}

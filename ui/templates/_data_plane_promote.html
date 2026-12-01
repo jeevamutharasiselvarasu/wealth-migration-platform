@@ -1,0 +1,46 @@
+{# Stage 10 for a stable-pipeline package: the promotion gate and the promotion of the signed-off batch into the live tables. #}
+<section class="card" id="promotion" data-testid="promotion">
+  <h3 style="font-size:16px">Promote to live <span class="font-mono text-[10px] font-normal text-sky-800">PL_XODUS_PROMOTE · GATED</span></h3>
+  <p class="mt-1 max-w-3xl text-xs text-[#5A6A88]">After the sign-off above, XODUS records the batch's mirror row counts in the promotion gate. The promotion pipeline checks that gate first and stops if the mirror changed since the sign-off; then it copies the mirror to Simplicity and merges it into the live tables in one transaction (all or nothing).</p>
+  {% set run = dp.run %}{% set gate = dp.gate %}
+  {% if not run %}<p class="fh">No batch has run yet (stage 09).</p>
+  {% else %}
+  <p class="mt-2 text-xs">Batch <span class="font-mono">{{ run.batch_id }}</span> · run {{ run.status }}</p>
+  {% if dp.gate_error %}<p class="fh" style="color:var(--bad)">The promotion gate could not be read: {{ dp.gate_error }}</p>
+  {% elif gate %}<p class="mt-1 text-xs" data-testid="gate-row"><span class="pill approved">SIGNED OFF</span> by {{ gate.signed_off_by }} · {{ gate.signed_off_utc[:19] }} · counts {% for t, n in gate.counts.items() %}<span class="font-mono">{{ t }}</span> {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+  {% else %}<p class="fh">Not signed off yet: the gate opens when the Validation Specialist signs off a passing target validation of this batch.</p>{% endif %}
+  {% set promoted = dp.promote_run and dp.promote_run.status == 'SUCCEEDED' and dp.promote_run.batch_id == run.batch_id %}
+  {% set ready = gate and run.status == 'SUCCEEDED' and dp.deployment and dp.deployment.status == 'PASS' and not promoted %}
+  <form action="/api/data-plane/promote" method="post" class="mt-2"><fieldset {% if not (can_promote and ready) or dp.running.promote %}disabled{% endif %} style="border:0;margin:0;padding:0;min-width:0">
+    <button class="btn p sm" data-testid="promote">Promote batch {{ run.batch_id }} to live</button>
+    <span class="fh">{% if dp.running.promote %} The promotion is running. Refresh its status below.{% elif promoted %} This batch is already promoted; a new batch is promoted after its own sign-off.{% elif not can_promote %} A Migration Analyst or IMO Lead promotes.{% elif not gate %} Waiting for the sign-off.{% elif not (dp.deployment and dp.deployment.status == 'PASS') %} The deployment check has not passed for this package.{% endif %}</span>
+  </fieldset></form>
+  {% if dp.promote_run %}{% set r = dp.promote_run %}
+  <p class="mt-2 text-xs" data-testid="promote-run">Promotion run <span class="font-mono">{{ r.adf_run_id }}</span> · {% if r.batch_id %}batch <span class="font-mono">{{ r.batch_id }}</span>{% if r.batch_id != run.batch_id %} (an earlier batch, not this one){% endif %} · {% endif %}{{ r.requested_by }} · {{ r.requested_utc[:19] }} · <span class="pill {{ 'approved' if r.status == 'SUCCEEDED' else ('failed' if r.status in ('FAILED','CANCELLED') else 'review') }}">{{ r.status }}</span> {{ (r.message or '')[:300] }}
+    <form action="/api/data-plane/runs/{{ r.request_id }}/refresh" method="POST" class="inline"><input type="hidden" name="return_to" value="/validation-rules"><button class="btn g sm">Refresh</button></form></p>
+  {% if r.failures %}<div class="exc mt-2" role="alert">{% for f in r.failures %}<div><span class="font-mono">{{ f.activity }}</span>: {{ f.error }}</div>{% endfor %}</div>{% endif %}
+  {% endif %}
+  {% if gate and gate.promotion %}
+  <div class="tw mt-2"><table data-testid="promotion-result"><thead><tr><th>Live table</th><th>Inserted</th><th>Updated</th></tr></thead><tbody>
+  {% for t in gate.promotion.tables %}<tr><td class="font-mono">{{ t.live_table }}</td><td>{{ t.inserted }}</td><td>{{ t.updated }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <p class="fh">Promoted {{ gate.promotion.logged_utc[:19] }} (run {{ gate.promotion.run_id }}).</p>
+  {% endif %}
+  <div class="mt-3" id="live-validation" data-testid="live-validation">
+    <h4 style="font-size:14px">Live validation <span class="font-mono text-[10px] font-normal text-sky-800">SIMPLICITY · READ-ONLY</span></h4>
+    <p class="fh">After the promotion, checks what landed in the live tables: every signed-off row is there, live keys are unique, required columns are not empty. Separate from the target validation above, which checks the mirror before anything is promoted.</p>
+    {% set promoted_ok = dp.promote_run and dp.promote_run.status == 'SUCCEEDED' and dp.promote_run.batch_id == run.batch_id %}
+    {% if can_run_validation %}<form action="/api/live-validation/run" method="post"><fieldset {% if not promoted_ok %}disabled{% endif %} style="border:0;margin:0;padding:0;min-width:0"><button class="btn p sm" data-testid="run-live-validation">Run live validation</button>{% if not promoted_ok %}<span class="fh"> Available after the batch is promoted.</span>{% endif %}</fieldset></form>
+    {% else %}<p class="fh">A Validation Specialist runs it.</p>{% endif %}
+    {% set lv = dp.live_validation %}
+    {% if lv %}
+    <p class="mt-2 text-xs">Run <span class="font-mono">{{ lv.run_id }}</span> by {{ lv.executed_by }} · {{ lv.executed_utc[:19] }} · <span class="pill {{ 'approved' if lv.status == 'PASS' else ('failed' if lv.status == 'FAIL' else 'review') }}" data-testid="live-validation-status">{{ lv.status }}</span></p>
+    <div class="tw"><table data-testid="live-validation-table"><thead><tr><th>Check</th><th>Table</th><th>Field</th><th>Status</th><th>Finding</th></tr></thead><tbody>
+    {% for c in lv.checks %}<tr><td class="font-mono">{{ c.check }}</td><td class="font-mono">{{ c.table }}</td><td class="font-mono">{{ c.field }}</td>
+      <td><span class="pill {{ 'approved' if c.status == 'PASS' else ('failed' if c.status == 'FAIL' else 'review') }}">{{ c.status }}</span></td>
+      <td>{{ c.detail }}{% if c.row_keys %}<details class="mt-1"><summary class="cursor-pointer text-[11px]">{{ c.row_keys|length }} row key(s) ({{ c.key_column }})</summary><div class="font-mono text-[10px]">{{ c.row_keys|join(', ') }}</div></details>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% endif %}
+  </div>
+  {% endif %}
+</section>

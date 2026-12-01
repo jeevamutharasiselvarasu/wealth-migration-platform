@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page" style="padding-block:0">
+  {% include "_setup_tabs.html" %}
+  {% if notice %}<div class="ins">{{ notice }}</div>{% endif %}
+  {% if error %}<div class="exc" style="background:var(--bad-bg);color:var(--bad);border-left-color:var(--bad)" role="alert">{{ error }}</div>{% endif %}
+  <div class="ph">
+    <div>
+      <div class="ey dm">Platform setup · Knowledge</div>
+      <h1>Platform knowledge</h1>
+      <p>What the platform knows before any migration starts: the vocabularies the inference services read, the canonical contract and shared domain notes. It is the same for every migration workspace. A firm's own documents belong to that migration's Firm knowledge, not here.</p>
+    </div>
+  </div>
+  <section class="card" data-testid="platform-knowledge-list">
+    <h3 style="font-size:16px">Assets <span class="font-mono text-[10px] font-normal text-[#8A97B2]">{{ assets|length }}</span></h3>
+    <table class="mt-2 w-full text-[12px]">
+      <thead><tr class="text-left text-[#5A6A88]"><th>Name</th><th>Category</th><th>Used by</th><th>Source</th><th>Size</th><th></th></tr></thead>
+      <tbody>
+      {% for a in assets %}
+        <tr class="border-t border-[#E3EAF6]" data-testid="pk-row">
+          <td class="font-mono py-1">{{ a.name }}</td>
+          <td>{{ a.category|replace('_', ' ') }}</td>
+          <td>{{ a.used_by }}</td>
+          <td>{% if a.source == 'built-in' %}<span class="pill queued">built-in</span>{% else %}<span class="pill approved">added</span> {{ a.added_by }} · {{ a.added_utc[:10] }}{% endif %}</td>
+          <td class="nw">{{ (a.size_bytes / 1024)|round(1) }} KB</td>
+          <td class="whitespace-nowrap"><a class="btn g sm" href="/platform-knowledge?view={{ a.asset_id|urlencode }}#viewer">View</a>
+            {% if can_edit and a.source == 'added' %}<form action="/api/platform-knowledge/{{ a.asset_id }}/retire" method="post" class="inline"><button class="btn g sm">Retire</button></form>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% if viewing %}
+  <section class="card" id="viewer" data-testid="pk-viewer">
+    <h3 style="font-size:16px">{{ viewing.asset_id }}</h3>
+    {% if viewing.text is not none %}<pre class="mt-2 max-h-[480px] overflow-auto whitespace-pre-wrap text-[11px]">{{ viewing.text }}</pre>
+    {% else %}<p class="fh">That asset was not found or has been retired.</p>{% endif %}
+  </section>
+  {% endif %}
+  <section class="card" id="sources" data-testid="knowledge-sources">
+    <h3 style="font-size:16px">Knowledge sources <span class="font-mono text-[10px] font-normal text-sky-800">SET BY A PLATFORM ADMIN</span></h3>
+    <p class="fh">Where migrations may read knowledge from besides uploads. Nothing secret is entered here: the Confluence token lives in a server environment variable and only its name is saved.</p>
+    {% set cf = sources.confluence %}
+    <h4 class="mt-3 text-xs font-bold">Confluence</h4>
+    {% if cf %}<p class="mt-1 text-xs" data-testid="confluence-summary">{{ cf.base_url }} · {{ 'API token' if cf.auth == 'basic' else 'personal access token' }}{% if cf.email %} ({{ cf.email }}){% endif %} · spaces {{ cf.allowed_spaces|join(', ') }} · up to {{ cf.page_cap }} pages ·
+      <span class="pill {{ 'approved' if cf.status == 'CONNECTED' else ('failed' if cf.status == 'FAILED' else 'review') }}">{{ cf.status }}</span>
+      {% if not cf.token_present %}<span class="pill failed">token variable {{ cf.token_env_var }} is empty on the server</span>{% endif %}
+      {% if cf.check_detail %}<br><span class="text-[10px] text-[#5A6A88]">{{ cf.check_detail }}</span>{% endif %}</p>
+    {% else %}<p class="mt-1 text-xs text-[#5A6A88]" data-testid="confluence-summary">Not connected.</p>{% endif %}
+    {% if is_admin %}
+    <form action="/api/platform-knowledge/sources/confluence" method="post" class="mt-2 grid gap-2 text-xs" style="max-width:720px" data-testid="confluence-connection-form">
+      <label class="grid gap-1 font-semibold text-[#41506B]">Confluence address<input name="base_url" required class="input font-normal" aria-label="Confluence address" placeholder="https://yourco.atlassian.net/wiki  (Cloud)  or  https://wiki.yourco.com  (Data Center)" value="{{ cf.base_url if cf else '' }}"></label>
+      <div class="flex flex-wrap gap-2">
+        <label class="grid gap-1 font-semibold text-[#41506B]">Sign-in method<select name="auth" class="input font-normal" aria-label="Sign-in method"><option value="basic" {% if not cf or cf.auth == 'basic' %}selected{% endif %}>Account email + API token</option><option value="bearer" {% if cf and cf.auth == 'bearer' %}selected{% endif %}>Personal access token</option></select></label>
+        <label class="grid gap-1 font-semibold text-[#41506B]">Account email (API token only)<input name="email" class="input font-normal" aria-label="Account email" placeholder="svc@yourco.com" value="{{ cf.email if cf and cf.email else '' }}" style="min-width:240px"></label>
+        <label class="grid gap-1 font-semibold text-[#41506B]">Server variable holding the token<input name="token_env_var" class="input font-normal" aria-label="Name of the server variable that holds the token" placeholder="{{ sources.default_env }}" value="{{ cf.token_env_var if cf else '' }}" style="min-width:240px"></label>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <label class="grid gap-1 font-semibold text-[#41506B]">Allowed space keys<input name="allowed_spaces" required class="input font-normal" aria-label="Allowed spaces" placeholder="DATA, MIG" value="{{ cf.allowed_spaces|join(', ') if cf else '' }}" style="min-width:300px"></label>
+        <label class="grid gap-1 font-semibold text-[#41506B]">Page cap<input name="page_cap" type="number" min="1" max="500" class="input font-normal" aria-label="Page cap" value="{{ cf.page_cap if cf else 50 }}" style="width:110px"></label>
+      </div>
+      <div class="flex gap-2"><button class="btn p sm">Save Confluence settings</button></div>
+    </form>
+    {% if cf %}<form action="/api/platform-knowledge/sources/confluence/test" method="post" class="mt-1"><button class="btn g sm" data-testid="test-confluence">Test the connection</button></form>{% endif %}
+    {% else %}<p class="fh">A Platform Admin connects Confluence and chooses the allowed spaces.</p>{% endif %}
+    <h4 class="mt-4 text-xs font-bold">Approved web sites</h4>
+    <p class="fh">A web link can be imported only from a host listed here (its subdomains count). https only; the host must resolve to a public address.</p>
+    <ul class="mt-1 text-xs" data-testid="web-domains">{% for d in sources.domains %}<li class="font-mono">{{ d.host }} <span class="text-[10px] text-[#5A6A88]">approved by {{ d.added_by }}</span>
+      {% if is_admin %}<form action="/api/platform-knowledge/sources/domains/remove" method="post" class="inline"><input type="hidden" name="host" value="{{ d.host }}"><button class="btn g sm">Remove</button></form>{% endif %}</li>
+      {% else %}<li class="text-[#5A6A88]">None approved yet.</li>{% endfor %}</ul>
+    {% if is_admin %}<form action="/api/platform-knowledge/sources/domains" method="post" class="mt-1 flex gap-2"><label class="grid gap-1 text-xs font-semibold text-[#41506B]">Host name to approve<input name="host" required class="input font-normal" aria-label="Host to approve" placeholder="docs.example.com"></label><button class="btn p sm self-end">Approve site</button></form>{% endif %}
+  </section>
+  {% if can_edit %}
+  <section class="card" data-testid="pk-add">
+    <h3 style="font-size:16px">Add platform knowledge</h3>
+    <p class="fh">Markdown, text, CSV, JSON, YAML, Word, PowerPoint or PDF, up to 5 MB. The text is stored and shared with every migration; never add client data here.</p>
+    <form action="/api/platform-knowledge" method="post" enctype="multipart/form-data" class="mt-2 flex flex-wrap items-end gap-2">
+      <select name="category" class="input" aria-label="Category">{% for c in categories %}<option value="{{ c }}">{{ c|replace('_', ' ') }}</option>{% endfor %}</select>
+      <input type="file" name="file" required class="input" aria-label="Platform knowledge file">
+      <button class="btn p sm">Add</button>
+    </form>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

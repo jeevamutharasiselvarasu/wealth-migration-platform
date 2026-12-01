@@ -116,18 +116,16 @@ def test_registration_and_approval_flow_through_the_real_routes(tmp_path, monkey
             assert "Invalid" in (await go(ann, "POST", "/login", {"email": "ann@example.com", "password": "wrong-password-9"})).headers["location"]
             assert "Invalid" in (await go(anon, "POST", "/login", {"email": "bot@example.com", "password": PW})).headers["location"]  # honeypot account was never created
             login = await go(admin, "POST", "/login", {"email": "root@example.com", "password": PW})
-            assert login.headers["location"] == "/persona-selection"
-            assert set(app_module.session_mgr.assigned_roles("root@example.com")) == set(app_module.session_mgr.ALL_ROLES)
-            assert app_module.session_mgr.can_load_demo("root@example.com") is True  # bootstrap admin can load the demo data set
+            assert login.headers["location"] == "/suite"
+            assert set(app_module.session_mgr.assigned_roles("root@example.com")) == {"Platform Admin"}  # infrastructure-only persona
             page = await go(admin, "GET", "/admin/users")
             assert page.status_code == 200 and "ann@example.com" in page.text and "PENDING" in page.text and "password_hash" not in page.text and "scrypt" not in page.text
             await go(admin, "POST", "/persona-selection", {"role": "Platform Admin"})
-            assert (await go(ann, "POST", "/api/users/ann@example.com/decision", {"action": "APPROVE", "roles": "Platform Admin"})).headers["location"] == "/login"  # not signed in
+            assert (await go(ann, "POST", "/api/users/ann@example.com/decision", {"action": "APPROVE", "roles": "Platform Admin"})).headers["location"].startswith("/login")  # not signed in
             r = await go(admin, "POST", "/api/users/ann@example.com/decision", {"action": "APPROVE", "roles": "Migration Analyst"})
             assert "notice=" in r.headers["location"] and "ACTIVE" in r.headers["location"]
-            assert (await go(ann, "POST", "/login", {"email": "ann@example.com", "password": PW})).headers["location"] == "/persona-selection"
+            assert (await go(ann, "POST", "/login", {"email": "ann@example.com", "password": PW})).headers["location"] == "/suite"
             assert app_module.session_mgr.assigned_roles("ann@example.com") == {"Migration Analyst"}
-            assert app_module.session_mgr.can_load_demo("ann@example.com") is False
             await go(ann, "POST", "/persona-selection", {"role": "Migration Analyst"})
             assert (await go(ann, "POST", "/api/users/root@example.com/decision", {"action": "DISABLE"})).status_code in (303, 403)
             assert "root@example.com" in [u["email"] for u in __import__("control_plane.services.user_registry", fromlist=["x"]).list_users(db.get_db_connection())]
@@ -136,10 +134,19 @@ def test_registration_and_approval_flow_through_the_real_routes(tmp_path, monkey
             assert "DISABLED" in gone.headers["location"] and "ann@example.com" not in {s["email"] for s in app_module.session_mgr.active_sessions.values()}  # sessions ended
             assert "disabled" in (await go(ann, "POST", "/login", {"email": "ann@example.com", "password": PW})).headers["location"]
             assert "error=" in (await go(admin, "POST", "/api/users/root@example.com/decision", {"action": "DISABLE"})).headers["location"]  # last admin
+            page = await go(admin, "GET", "/admin/users")
+            assert 'data-testid="delete-user"' in page.text and "/api/users/ann@example.com/delete" in page.text and "/api/users/root@example.com/delete" not in page.text  # only non-active accounts offer delete
+            assert (await go(anon, "POST", "/api/users/ann@example.com/delete")).headers["location"].startswith("/login")  # not signed in
+            assert "own+account" in (await go(admin, "POST", "/api/users/root@example.com/delete")).headers["location"]
+            removed = await go(admin, "POST", "/api/users/ann@example.com/delete")
+            assert "notice=" in removed.headers["location"] and "deleted" in removed.headers["location"]
+            assert "error=" in (await go(admin, "POST", "/api/users/ann@example.com/delete")).headers["location"]  # already gone
+            assert "Invalid" in (await go(ann, "POST", "/login", {"email": "ann@example.com", "password": PW})).headers["location"]  # the account no longer exists
     asyncio.run(scenario())
     reg = __import__("control_plane.services.user_registry", fromlist=["x"])
     conn = db.get_db_connection()
-    assert reg.get_user(conn, "root@example.com")["status"] == "ACTIVE" and reg.get_user(conn, "ann@example.com")["status"] == "DISABLED"
+    assert reg.get_user(conn, "root@example.com")["status"] == "ACTIVE" and reg.get_user(conn, "ann@example.com") is None
+    conn.close()
 
 
 def test_demo_email_without_a_host_hash_signs_in_through_the_registry_when_named_bootstrap_admin(tmp_path, monkeypatch):
@@ -151,7 +158,7 @@ def test_demo_email_without_a_host_hash_signs_in_through_the_registry_when_named
     monkeypatch.setattr(SessionManager, "DEMO_DIR", tmp_path)
     import json, shutil
     from pathlib import Path
-    shutil.copy(Path(__file__).resolve().parents[1] / "demo_data" / "demo_users.json", tmp_path / "demo_users.json")  # no password hashes file: nobody has a host hash
+    shutil.copy(Path(__file__).resolve().parents[1] / "config" / "auth" / "demo_users.json", tmp_path / "demo_users.json")  # no password hashes file: nobody has a host hash
     mgr = SessionManager()
     assert mgr.authorized_users["jeeva@simplicitywealth.com"]["password_sha256"] == ""
     assert mgr.authenticate("jeeva@simplicitywealth.com", PW, "Platform Admin") is None  # not registered yet
@@ -160,5 +167,78 @@ def test_demo_email_without_a_host_hash_signs_in_through_the_registry_when_named
     conn.commit()
     sid = mgr.authenticate("jeeva@simplicitywealth.com", PW, mgr.default_role_for("jeeva@simplicitywealth.com"))
     assert sid and mgr.active_sessions[sid]["email"] == "jeeva@simplicitywealth.com"
-    assert mgr.assigned_roles("jeeva@simplicitywealth.com") == set(mgr.ALL_ROLES) and mgr.can_load_demo("jeeva@simplicitywealth.com") is True
+    assert mgr.assigned_roles("jeeva@simplicitywealth.com") == {"Platform Admin"}
     assert mgr.authenticate("jeeva@simplicitywealth.com", "wrong-password-1", "Platform Admin") is None
+
+
+def test_healthz_reports_setup_state_without_emails_or_secrets(tmp_path, monkeypatch):
+    from control_plane import db
+    import ui.app as app_module
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "h.db")
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "abcdef1234567890")
+    monkeypatch.setenv("XODUS_BOOTSTRAP_ADMIN_EMAIL", "jeeva@simplicitywealth.com")
+    db.init_db()
+
+    async def get():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app_module.app), base_url="http://testserver") as c:
+            return await c.get("/healthz")
+    first = asyncio.run(get())
+    assert first.status_code == 200 and first.json()["commit"] == "abcdef1" and first.json()["bootstrap_admin_configured"] is True and first.json()["bootstrap_admin_registered"] is False
+    conn = db.get_db_connection()
+    ur.register(conn, "Jeeva S", "jeeva@simplicitywealth.com", PW, set(app_module.session_mgr.authorized_users), ur.bootstrap_admin_email())
+    conn.commit()
+    body = asyncio.run(get()).json()
+    assert body["bootstrap_admin_registered"] is True and body["bootstrap_admin_status"] == "ACTIVE" and body["active_admins"] == 1 and body["bootstrap_admin_is_demo_email"] is True
+    assert "@" not in str(body) and PW not in str(body)
+
+
+def test_healthz_names_the_database_backend(tmp_path, monkeypatch):
+    import asyncio
+    import httpx
+    import control_plane.db as db
+    import ui.app as app_module
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "h.db")
+
+    async def get():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app_module.app), base_url="http://testserver") as c:
+            return (await c.get("/healthz")).json()
+    assert asyncio.run(get())["database"] == ("postgresql" if db.using_postgres() else "sqlite")
+
+
+def test_access_history_is_recorded_and_shown_in_the_governance_space(tmp_path, monkeypatch):
+    import sqlite3
+    conn = sqlite3.connect(":memory:")
+    ur.register(conn, "Root Admin", "root@example.com", "Correct-Horse-9", set(), "")  # first account is the bootstrap admin
+    ur.register(conn, "Ann Lee", "ann@example.com", "Correct-Horse-9", set(), "")
+    ur.decide(conn, "root@example.com", "ann@example.com", "APPROVE", ["Migration Analyst"])
+    ur.decide(conn, "root@example.com", "ann@example.com", "SET_ROLES", ["Migration Analyst", "Validation Specialist"])
+    ur.decide(conn, "root@example.com", "ann@example.com", "DISABLE")
+    ur.decide(conn, "root@example.com", "ann@example.com", "ENABLE")
+    ev = ur.list_events(conn)
+    assert [e["event"] for e in reversed(ev)][1:] == ["REGISTERED", "ACCESS_APPROVED", "ROLES_CHANGED", "ACCOUNT_DISABLED", "ACCOUNT_ENABLED"]
+    assert ev[2]["detail"] == {"from": ["Migration Analyst"], "to": ["Migration Analyst", "Validation Specialist"]} and ev[2]["actor"] == "root@example.com"
+    assert "password" not in str(ev).lower().replace("passwords", "")
+    assert ur.pending_count(conn) == 0
+    assert ur.list_events(conn)[-1]["event"] == "REGISTERED"
+
+
+def test_delete_user_only_for_pending_or_disabled_never_self_and_keeps_history():
+    c = _conn()
+    ur.register(c, "Root User", "root@example.com", PW, set())
+    ur.register(c, "Ann Lee", "ann@example.com", PW, set())      # pending
+    ur.register(c, "Bob Ray", "bob@example.com", PW, set())
+    ur.decide(c, "root@example.com", "bob@example.com", "APPROVE", ["Migration Analyst"])  # active
+    with pytest.raises(ValueError, match="Disable the account first"):
+        ur.delete_user(c, "root@example.com", "bob@example.com")
+    with pytest.raises(ValueError, match="own account"):
+        ur.delete_user(c, "root@example.com", "root@example.com")
+    with pytest.raises(ValueError, match="not found"):
+        ur.delete_user(c, "root@example.com", "nobody@example.com")
+    removed = ur.delete_user(c, "root@example.com", "ann@example.com")  # pending can go at once
+    assert removed["email"] == "ann@example.com" and ur.get_user(c, "ann@example.com") is None
+    ur.decide(c, "root@example.com", "bob@example.com", "DISABLE")
+    ur.delete_user(c, "root@example.com", "bob@example.com")  # disabled can go
+    assert ur.get_user(c, "bob@example.com") is None and ur.get_user(c, "root@example.com") is not None
+    events = [(e["event"], e["target_email"]) for e in ur.list_events(c, 20)]
+    assert ("ACCOUNT_DELETED", "ann@example.com") in events and ("ACCOUNT_DELETED", "bob@example.com") in events
+    assert all("hash" not in str(e["detail"]).lower() for e in ur.list_events(c, 20))  # no password material in the history

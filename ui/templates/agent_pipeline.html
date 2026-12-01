@@ -1,86 +1,120 @@
 {% extends "base.html" %}
 {% block content %}
 {% macro rfi_card(request) %}
-      <article class="rounded-xl border border-[#D9E3F5] bg-[#F8FAFD] p-4">
+      <article class="ins" style="border-left-color:var(--line)">
         <div class="flex flex-wrap items-start justify-between gap-2"><div><div class="font-mono text-[9px] text-[#8A97B2]">{{ request.request_id }} · {{ request.entity }}</div><h3 class="mt-1 text-xs font-bold text-[#152C6B]">{{ request.canonical_field }}</h3><p class="mt-1 text-xs leading-5 text-[#5A6A88]">{{ request.question }}</p><p class="mt-1 text-[10px] text-[#8A97B2]">Source file: {{ request.source_file|default('Not identified') }}</p></div><span class="rounded-md border px-2 py-1 text-[9px] font-mono {% if request.status == 'ANSWERED' %}border-teal-200 bg-teal-50 text-teal-800{% else %}border-amber-200 bg-amber-50 text-amber-800{% endif %}">{{ request.status }}</span></div>
-        {% if request.status == 'OPEN' and not can_answer_rfi %}<p class="mt-3 rounded-lg bg-[#F8FAFD] p-3 text-[10px] text-[#5A6A88]">Read-only for {{ user_role }}. Domain SME, Migration Analyst or Platform Admin records the response.</p>{% elif request.status == 'OPEN' %}<form action="/api/mapping-gaps/{{ request.request_id }}/response" method="post" class="mt-3 flex flex-col gap-2 md:flex-row"><input name="response_text" aria-label="SME response" required placeholder="SME response: field definition, source column or approved derivation reference" class="min-w-0 flex-1 rounded-lg border border-[#C3D2EC] bg-white p-2.5 text-xs"><button class="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-bold text-white">Record response</button></form>{% elif request.status == 'RESOLVED' %}<p class="mt-2 rounded-lg border border-teal-200 bg-teal-50 p-3 text-xs text-teal-900"><b>Resolved dynamically:</b> an approved source-to-canonical mapping now supplies this required field. <span class="text-teal-700">{{ request.resolution|default('Approved mapping found') }}</span></p>{% else %}<p class="mt-2 rounded-lg bg-white p-3 text-xs text-[#41506B]"><b>Response:</b> {{ request.response }} <span class="text-[#8A97B2]">· {{ request.responded_by|default('') }}</span></p>{% endif %}
+        {% if request.status == 'OPEN' and not can_answer_rfi %}<p class="mt-3 rounded-lg bg-[#F8FAFD] p-3 text-[10px] text-[#5A6A88]">Read-only for {{ user_role }}. Domain SME, Migration Analyst or Platform Admin records the response.</p>{% elif request.status == 'OPEN' %}<form action="/api/mapping-gaps/{{ request.request_id }}/response" method="post" class="mt-3 flex flex-col gap-2 md:flex-row"><input name="response_text" aria-label="SME response" required placeholder="SME response: field definition, source column or approved derivation reference" class="input min-w-0 flex-1"><button class="btn p sm">Record response</button></form>{% elif request.status == 'RESOLVED' %}<p class="mt-2 rounded-lg border border-teal-200 bg-teal-50 p-3 text-xs text-teal-900"><b>Resolved dynamically:</b> an approved source-to-canonical mapping now supplies this required field. <span class="text-teal-700">{{ request.resolution|default('Approved mapping found') }}</span></p>{% else %}<p class="mt-2 rounded-lg bg-white p-3 text-xs text-[#41506B]"><b>Response:</b> {{ request.response }} <span class="text-[#8A97B2]">· {{ request.responded_by|default('') }}</span></p>{% endif %}
       </article>
 {% endmacro %}
 
-<div class="mx-auto max-w-6xl space-y-5">
+<div class="page" style="padding-block:0">
   {% if error %}<div id="workflow-error-modal" role="alertdialog" aria-modal="true" aria-labelledby="workflow-error-title" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
   <section class="w-full max-w-xl rounded-2xl border border-rose-200 bg-white p-5 shadow-2xl">
     <div class="flex items-start gap-3"><div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-rose-100 text-lg font-bold text-rose-700">!</div><div class="min-w-0 flex-1"><h2 id="workflow-error-title" class="text-base font-bold text-slate-900">Action needs attention</h2><p class="mt-2 whitespace-pre-line text-sm leading-6 text-slate-700">{{ error }}</p></div></div>
-    <div class="mt-5 flex justify-end"><button type="button" onclick="document.getElementById('workflow-error-modal').remove()" class="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold text-white">Review and fix</button></div>
+    <div class="mt-5 flex justify-end"><button type="button" onclick="document.getElementById('workflow-error-modal').remove()" class="btn p">Review and fix</button></div>
   </section>
 </div>{% endif %}
-  {% if notice %}<div class="rounded-xl border border-teal-200 bg-teal-50 p-4 text-xs text-teal-900">{{ notice }}</div>{% endif %}
-  {% if error %}<div class="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900">{{ error }}</div>{% endif %}
-  <nav aria-label="Mapping workflow navigation" class="flex flex-wrap gap-2">
-    <a href="/entity-sample-files" class="rounded-lg border border-[#D9E3F5] bg-white px-3 py-2 text-xs font-bold text-[#41506B]">← Source discovery & entity confirmation</a>
-    <a href="#pending-mappings" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700">Pending proposals ({{ mapping_suggestions|length }})</a>
-    <a href="#information-requests" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">Information requests ({{ information_requests|selectattr('status','equalto','OPEN')|list|length }} open)</a>
-    <a href="/reconciliation" class="rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-bold text-teal-800">Continue to validation →</a>
+  {% if notice %}<div class="ins">{{ notice }}</div>{% endif %}
+  {% if error %}<div class="exc" style="background:var(--bad-bg);color:var(--bad);border-left-color:var(--bad)" role="alert">{{ error }}</div>{% endif %}
+  <div class="ph">
+    <div>
+      <div class="ey dm">Stage 04 · Control plane · Transformed</div>
+      <h1>Schema Mapper</h1>
+      <p>Review source-to-canonical proposals inferred from uploaded files. Approve individual proposals or approve the complete pending set for an entity in one action. Entity-level approval validates every proposal atomically; any unresolved field, unsupported transformation or conflicting target blocks the whole action.</p>
+    </div><div style="display:flex;gap:6px;align-items:flex-start"><span class="chip b">Control plane</span><span class="chip ex">Approval required</span></div>
+  </div>
+  <nav aria-label="Mapping workflow navigation" class="tabs">
+    <a href="#pending-mappings" class="tab">Pending proposals ({{ mapping_suggestions|length }})</a>
+    <a href="#information-requests" class="tab">Information requests ({{ information_requests|selectattr('status','equalto','OPEN')|list|length }} open)</a>
   </nav>
-  <section class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm">
-    <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between"><div>
-      <h1 class="text-xl font-bold text-[#152C6B]">Mapping Studio & Transformation Rules</h1>
-      <p class="mt-2 max-w-3xl text-xs leading-5 text-[#5A6A88]">Review source-to-canonical proposals inferred from uploaded files. Approve individual proposals or approve the complete pending set for an entity in one action. Entity-level approval validates every proposal atomically; any unresolved field, unsupported transformation or conflicting target blocks the whole action.</p>
-    </div><span class="w-fit rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 font-mono text-[9px] font-bold text-amber-800">P0 · APPROVAL REQUIRED</span></div>
-  </section>
+  <div class="ins"><b>Control plane.</b> The mapping from source fields to the canonical model (Mapping Studio). It works from metadata and sample files; every decision needs a person and no production data is touched here.</div>
+  <div class="ins" data-testid="entity-resolution-link"><b>Entity resolution.</b> Which source rows are the same record (match rules) and, when AccountRole has no source file, whether account roles are derived: decided on <a href="/entity-resolution" class="font-bold text-blue-700">Entity resolution</a>. This stage is complete when nothing there is waiting.</div>
+  {% if progress %}<section class="kpis" aria-label="Mapping summary">
+    <div class="kpi"><small>Mappings approved</small><b>{{ progress.mappings_approved }}</b><span>source to canonical</span></div>
+    <div class="kpi"><small>Proposals waiting</small><b>{{ progress.proposals_pending }}</b><span>need a person</span></div>
+    <div class="kpi"><small>Information requests</small><b>{{ progress.rfi_open }}</b><span>open</span></div>
+    <div class="kpi"><small>Approved rules</small><b>{{ approved_rules|length }}</b><span>usable in mappings</span></div>
+  </section>{% endif %}
 
-  <section id="pending-mappings" class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm">
-    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E9EFF9] pb-3"><div><h2 class="font-bold text-[#152C6B]">Pending mapping proposals</h2><p class="mt-1 text-xs text-[#5A6A88]">Confirm only when the source evidence supports the canonical meaning. Reject unclear proposals with a reason so the analyst knows what to correct.</p></div><div class="flex flex-wrap gap-2">{% if can_discover %}<form action="/api/entities/map-approved-files" method="post"><button class="rounded-lg bg-[#2563EB] px-3 py-2 text-xs font-bold text-white">Generate proposals from approved files</button></form>{% endif %}<a href="/entity-sample-files#discovered-source-inventory" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700">← Source discovery</a></div></div>
+  <section id="pending-mappings" class="card">
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between;padding-bottom:12px"><div><h3 style="font-size:16px">Pending mapping proposals</h3><p class="mt-1 text-xs text-[#5A6A88]">Confirm only when the source evidence supports the canonical meaning. Reject unclear proposals with a reason so the analyst knows what to correct.</p></div><div class="flex flex-wrap gap-2">{% if can_discover %}<form action="/api/entities/map-approved-files" method="post"><button class="btn p sm">Generate proposals from approved files</button></form>{% endif %}<a href="/discovery#discovered-source-inventory" class="btn g sm">← Source discovery</a></div></div>
     {% if mapping_suggestions %}
     <p class="mt-3 text-xs text-[#5A6A88]">Reviewing as <b class="text-[#152C6B]">{{ user_name }}</b> ({{ user_role }}). The reviewer on every decision is taken from your signed-in session.</p>
     <div class="mt-3 space-y-3">
       {% set ns = namespace(current_entity='') %}
       {% for suggestion in mapping_suggestions %}
       {% if ns.current_entity != suggestion.entity_name %}
-      <div class="mt-5 flex flex-col gap-3 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 md:flex-row md:items-center md:justify-between">
+      {% if ns.current_entity %}</tbody></table></div></details>{% endif %}
+      <details class="entity-fold" open style="margin-top:14px"><summary class="cursor-pointer" style="list-style:revert"><b class="text-sm text-[#152C6B]">{{ suggestion.entity_name }}</b> <span class="text-[11px] text-[#5A6A88]">· {{ mapping_suggestions|selectattr('entity_name','equalto',suggestion.entity_name)|list|length }} pending proposals</span></summary>
+      <div class="ins" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-top:18px;border-left-color:var(--blue)">
         <div><div class="font-mono text-[9px] uppercase tracking-wider text-blue-700">Entity review queue</div><h3 class="mt-1 text-sm font-bold text-[#152C6B]">{{ suggestion.entity_name }}</h3><p class="mt-1 text-[10px] text-[#5A6A88]">Bulk approval succeeds only if every pending mapping for this entity passes validation.</p></div>
         <div class="flex flex-wrap items-center gap-2">
           <span class="rounded-full border border-blue-200 bg-white px-3 py-1 font-mono text-[9px] text-blue-700">SOURCE → CANONICAL</span>
           {% if can_review_mappings %}
-          <form action="/api/mapping-suggestions/approve-entity" method="post" class="flex flex-wrap items-center gap-2" onsubmit="return confirm('Approve every pending mapping proposal for {{ suggestion.entity_name }}? The operation will be blocked if any proposal fails validation.');">
+          <form action="/api/mapping-suggestions/approve-entity" method="post" class="flex flex-wrap items-center gap-2" data-confirm="Approve every pending mapping proposal for {{ suggestion.entity_name }}? The operation will be blocked if any proposal fails validation.">
             <input type="hidden" name="entity_name" value="{{ suggestion.entity_name }}">
             <input type="hidden" name="reviewer" value="{{ user_name }}">
-            <input name="comments" placeholder="Optional approval note" aria-label="Entity approval note" class="w-40 rounded-lg border border-[#C3D2EC] bg-white p-2 text-[10px]">
-            <button class="rounded-lg bg-teal-700 px-3 py-2 text-[10px] font-bold text-white hover:bg-teal-800">Approve all {{ suggestion.entity_name }} mappings</button>
+            <input name="comments" placeholder="Optional approval note" aria-label="Entity approval note" class="input w-40">
+            <button class="btn ok sm">Approve all {{ suggestion.entity_name }} mappings</button>
           </form>
           {% else %}<span class="text-[10px] text-[#5A6A88]">Review-only for {{ user_role }}: Migration Analyst or Platform Admin approves.</span>{% endif %}
         </div>
       </div>
       {% set ns.current_entity = suggestion.entity_name %}
+      <div class="tw"><table data-bulk-table><thead><tr>{% if can_review_mappings %}<th><input type="checkbox" data-select-all aria-label="Select all {{ suggestion.entity_name }} proposals"></th>{% endif %}<th>Source field</th><th>Inferred canonical field</th>{% if can_review_mappings %}<th>Change to (if wrong)</th>{% endif %}<th>Confidence</th>{% if can_review_mappings %}<th>Transformation (pick or type)</th><th>Note</th>{% endif %}</tr></thead><tbody>
       {% endif %}
-      <article class="rounded-xl border border-[#D9E3F5] p-4">
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-[1fr_1fr_auto] md:items-start">
-          <div><div class="font-mono text-[9px] uppercase tracking-wider text-[#8A97B2]">{{ suggestion.entity_name }} · Source field</div><div class="mt-1 break-words text-sm font-bold text-[#152C6B]">{{ suggestion.source_field }}</div></div>
-          <div><div class="font-mono text-[9px] uppercase tracking-wider text-[#8A97B2]">Proposed canonical field</div><div class="mt-1 break-words text-sm font-bold text-teal-700">{{ suggestion.canonical_field|default('UNRESOLVED') }}</div><div class="mt-1 text-[10px] text-[#5A6A88]">Rule: <span class="font-mono">{{ suggestion.proposed_rule|default('DIRECT_COPY') }}</span> · Kind: <span class="font-mono">{{ suggestion.proposed_rule|mapping_kind(suggestion.canonical_field) }}</span></div></div>
-          <div class="rounded-lg bg-[#F8FAFD] p-3"><div class="font-mono text-[9px] text-[#8A97B2]">CONFIDENCE</div><div class="mt-1 text-sm font-bold text-[#152C6B]">{{ ((suggestion.confidence_score|float) * 100)|round(1) }}%</div><div class="mt-1 text-[9px] text-amber-700">Suggestion only</div></div>
-        </div>
-        {% if can_review_mappings %}
-        <form action="/api/mapping-suggestions/{{ suggestion.suggestion_id }}/review" method="post" class="mt-4 grid grid-cols-1 gap-2 md:grid-cols-[minmax(12rem,1fr)_auto_auto]">
-          <input type="hidden" name="reviewer" value="{{ user_name }}">
-          <input name="comments" placeholder="Approval note or required rejection reason" required aria-label="Review comments" class="rounded-lg border border-[#C3D2EC] p-2.5 text-xs">
-          {% if approved_rules %}<select name="rule_override" aria-label="Apply an approved transformation rule" class="rounded-lg border border-[#C3D2EC] bg-white p-2 text-xs md:col-span-3"><option value="">Keep proposed rule ({{ suggestion.proposed_rule|default('DIRECT_COPY') }})</option>{% for r in approved_rules %}<option value="{{ r.expression }}">Use {{ r.expression }} · {{ r.description[:50] }}</option>{% endfor %}</select>{% endif %}
-          <button name="decision" value="APPROVED" class="rounded-lg bg-teal-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-teal-800">Approve mapping</button>
-          <button name="decision" value="REJECTED" class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-bold text-rose-800 hover:bg-rose-100">Reject</button>
-        </form>
-        {% else %}<p class="mt-4 rounded-lg bg-[#F8FAFD] p-3 text-[10px] text-[#5A6A88]">Read-only for {{ user_role }}. Migration Analyst or Platform Admin approves or rejects this proposal.</p>{% endif %}
-      </article>
+      <tr>
+        {% if can_review_mappings %}<td><input type="checkbox" form="src-review" name="ids" value="{{ suggestion.suggestion_id }}" data-row-check aria-label="Approve {{ suggestion.source_field }}"></td>{% endif %}
+        <td class="break-words font-bold">{{ suggestion.source_field }}</td>
+        <td><span class="font-mono font-bold text-teal-700">{{ suggestion.canonical_field|default('UNRESOLVED') }}</span><div class="text-[10px] text-[#5A6A88]">Rule: <span class="font-mono">{{ suggestion.proposed_rule|default('DIRECT_COPY') }}</span> · Kind: <span class="font-mono">{{ suggestion.proposed_rule|mapping_kind(suggestion.canonical_field) }}</span></div></td>
+        {% if can_review_mappings %}<td><select form="src-review" name="canonical::{{ suggestion.suggestion_id }}" data-row-input aria-label="Change canonical field for {{ suggestion.source_field }}" class="input w-44"><option value="">{% if suggestion.canonical_field %}Correct as inferred{% else %}Choose a canonical field{% endif %}</option>{% for cf in canonical_fields.get(suggestion.entity_name, []) %}{% if cf != suggestion.canonical_field %}<option value="{{ cf }}">Change to {{ cf }}</option>{% endif %}{% endfor %}</select></td>{% endif %}
+        <td class="font-bold">{{ ((suggestion.confidence_score|float) * 100)|round(1) }}%<div class="text-[9px] font-normal text-amber-700">Suggestion only</div>{% if suggestion.inference_basis %}<div class="text-[9px] font-normal text-[#5A6A88]" data-testid="inference-basis">{{ suggestion.inference_basis }}</div>{% endif %}
+          {% set lk = likelihood.get(suggestion.entity_name ~ '|' ~ (suggestion.source_field|upper)) %}{% if lk is not none %}<div class="mt-1 text-[9px] font-normal text-[#5A6A88]" data-testid="decision-likelihood">Past decisions suggest: {{ 'likely approved' if lk >= 0.5 else 'likely rejected' }} ({{ (lk * 100)|round|int if lk >= 0.5 else ((1 - lk) * 100)|round|int }}%). Advisory only.</div>{% endif %}
+          {% from "_evidence.html" import evidence_panel %}{{ evidence_panel(evidence.get(suggestion.entity_name ~ '|' ~ (suggestion.source_field|upper)), '/discovery', can_give_feedback) }}</td>
+        {% if can_review_mappings %}<td><input form="src-review" name="rule::{{ suggestion.suggestion_id }}" list="rule-options" data-row-input autocomplete="off" placeholder="Keep {{ suggestion.proposed_rule|default('DIRECT_COPY') }}" aria-label="Transformation for {{ suggestion.source_field }}" class="input w-48 font-mono">
+          {% set hint = rule_hints.get(suggestion.entity_name ~ '|' ~ (suggestion.source_field|upper)) %}{% if hint %}<div class="rule-hint" data-testid="rule-hint">
+            {% if hint.kind == 'EXISTING' %}Suggested: <b class="font-mono">{{ hint.expression }}</b> ({{ hint.status|lower }}){% if hint.status == 'APPROVED' %} <button type="button" class="lnk" data-use-rule="{{ hint.expression }}">Use</button>{% endif %}
+            {% else %}Suggested: {{ hint.rule_type|replace('_',' ')|lower }} · <a href="/transformation-rules#sug-{{ hint.source_field }}">review &amp; create draft</a>{% endif %}</div>{% endif %}</td>
+        <td><input form="src-review" name="note::{{ suggestion.suggestion_id }}" data-row-input placeholder="Comment" aria-label="Note for {{ suggestion.source_field }}" class="input w-48"></td>{% endif %}
+      </tr>
       {% endfor %}
+      </tbody></table></div></details>
     </div>
+    <datalist id="rule-options">{% for b in builtin_rules %}<option value="{{ b }}">built-in</option>{% endfor %}{% for r in approved_rules %}<option value="{{ r.expression }}">{{ r.description|default('approved rule')|truncate(60) }}</option>{% endfor %}</datalist>
+    {% if can_review_mappings %}<form id="src-review" action="/api/mapping-suggestions/review-selected" method="post" data-bulk-bar class="gate" style="margin-top:12px"><span class="text-[10px] text-[#5A6A88]"><b data-selected-count>0</b> selected</span><input name="common_note" placeholder="Note for every selected row without its own" aria-label="Note for all selected" class="input w-64"><button name="decision" value="APPROVED" data-needs-selection class="btn ok sm">Approve selected</button><button name="decision" value="REJECTED" data-needs-selection class="btn g sm">Reject selected</button><span class="text-[10px] text-[#8A97B2]">A rejection reason is required: add it on the row or in the shared note. Tick the header box to select every pending row in an entity.</span></form>{% else %}<p class="mt-3 rounded-lg bg-[#F8FAFD] p-3 text-[10px] text-[#5A6A88]">Read-only for {{ user_role }}. Migration Analyst or Platform Admin approves or rejects these proposals.</p>{% endif %}
     {% else %}
-    {% if progress and progress.mappings_approved %}<div class="mt-4 rounded-xl border border-teal-200 bg-teal-50 p-6 text-center"><div class="font-bold text-teal-900">All proposals reviewed · {{ progress.mappings_approved }} mappings approved</div><p class="mt-1 text-xs text-teal-800">{% if progress.rfi_open %}{{ progress.rfi_open }} information request{{ '' if progress.rfi_open == 1 else 's' }} still open below.{% else %}Nothing is waiting here. Continue to validation.{% endif %}</p><a href="/reconciliation" class="mt-3 inline-block rounded-lg bg-teal-700 px-4 py-2 text-xs font-bold text-white no-underline">Continue to validation →</a></div>
+    {% if progress and progress.mappings_approved %}<div class="mt-4 rounded-xl border border-teal-200 bg-teal-50 p-6 text-center"><div class="font-bold text-teal-900">All proposals reviewed · {{ progress.mappings_approved }} mappings approved</div><p class="mt-1 text-xs text-teal-800">{% if progress.rfi_open %}{{ progress.rfi_open }} information request{{ '' if progress.rfi_open == 1 else 's' }} still open below.{% else %}Nothing is waiting here. Continue to validation.{% endif %}</p><a href="/reconciliation" class="btn ok sm">Continue to 05 Mapping Validation Review →</a></div>
     {% else %}
-    <div class="mt-4 rounded-xl border border-dashed border-[#C3D2EC] bg-[#F8FAFD] p-7 text-center"><div class="font-bold text-[#152C6B]">No pending mapping proposals</div><p class="mt-1 text-xs text-[#5A6A88]">Confirm each inferred entity in Source Discovery, then select “Generate proposals from approved files” to profile all newly approved files and create review items.</p><div class="mt-3 flex flex-wrap justify-center gap-2">{% if can_discover %}<form action="/api/entities/map-approved-files" method="post"><button class="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-bold text-white">Generate proposals from approved files →</button></form>{% endif %}<a href="/entity-sample-files#discovered-source-inventory" class="inline-block rounded-lg border border-blue-200 bg-white px-4 py-2 text-xs font-bold text-blue-700">Open Source Discovery</a></div></div>
+    <div class="mt-4 rounded-xl border border-dashed border-[#C3D2EC] bg-[#F8FAFD] p-7 text-center"><div class="font-bold text-[#152C6B]">No pending mapping proposals</div><p class="mt-1 text-xs text-[#5A6A88]">Confirm each inferred entity in Source Discovery, then select “Generate proposals from approved files” to profile all newly approved files and create review items.</p><div class="mt-3 flex flex-wrap justify-center gap-2">{% if can_discover %}<form action="/api/entities/map-approved-files" method="post"><button class="btn p sm">Generate proposals from approved files →</button></form>{% endif %}<a href="/discovery#discovered-source-inventory" class="btn g sm">Open Source Discovery</a></div></div>
     {% endif %}
     {% endif %}
   </section>
 
-  <section id="information-requests" class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm">
-    <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#E9EFF9] pb-3"><div><h2 class="font-bold text-[#152C6B]">Information requests · Unmapped required fields</h2><p class="mt-1 max-w-3xl text-xs leading-5 text-[#5A6A88]">Required canonical fields without a supported source mapping create questions for the source owner or SME. Provide field definitions, source locations or an approved derivation reference—no defaults are invented.</p></div><span class="rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 font-mono text-[9px] font-bold text-amber-800">{{ information_requests|selectattr('status','equalto','OPEN')|list|length }} OPEN</span></div>
+  <section id="approved-mappings" class="card">
+    <h3 style="font-size:16px">Approved mappings ({{ approved_source_mappings|length }})</h3>
+    <p class="fh" style="margin:4px 0 0">Reopen an approved mapping to change its canonical field or rule. It then waits in the pending list for a new decision; the earlier decision stays on record.</p>
+    {% if approved_source_mappings %}
+    <details class="mt-3"><summary class="cursor-pointer text-xs font-bold text-[#41506B]">Show approved mappings</summary>
+    <div class="mt-3 overflow-x-auto"><table class="w-full min-w-[760px] text-left text-xs"><thead><tr><th>Entity</th><th>Source field</th><th>Canonical field</th><th>Transformation</th><th>Approved by</th><th></th></tr></thead><tbody>
+    {% for m in approved_source_mappings %}<tr><td>{{ m.entity_name }}</td><td class="font-mono">{{ m.source_field }}</td><td class="font-mono font-bold">{{ m.canonical_field }}</td><td class="font-mono">{{ m.transformation_expression or 'DIRECT_COPY' }}</td><td>{{ m.reviewer }}</td>
+      <td>{% if can_reopen_mappings %}<form action="/api/mappings/reopen" method="post" class="flex gap-1"><input type="hidden" name="entity_name" value="{{ m.entity_name }}"><input type="hidden" name="source_field" value="{{ m.source_field }}"><input name="reason" required minlength="10" placeholder="Reason (required)" aria-label="Reason for reopening {{ m.source_field }}" class="input" style="min-width:170px"><button class="btn g sm" type="submit">Reopen</button></form>{% else %}<span class="text-[10px] text-[#8A97B2]">Analyst or Admin reopens</span>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div></details>
+    {% else %}<p class="mt-3 text-xs text-[#5A6A88]">No approved mappings yet.</p>{% endif %}
+  </section>
+
+  <section id="rejected-mappings" class="card">
+    <h3 style="font-size:16px">Rejected proposals ({{ rejected_source_mappings|length }})</h3>
+    <p class="fh" style="margin:4px 0 0">A rejection is not final. Reopen one when the situation changed (for example the canonical model gained the field it needed); it then waits in the pending list, where you choose the canonical field and rule. The rejection stays on record.</p>
+    {% if rejected_source_mappings %}
+    <div class="mt-3 overflow-x-auto"><table class="w-full min-w-[760px] text-left text-xs"><thead><tr><th>Entity</th><th>Source field</th><th>Was proposed as</th><th>Rejection reason</th><th></th></tr></thead><tbody>
+    {% for m in rejected_source_mappings %}<tr><td>{{ m.entity_name }}</td><td class="font-mono">{{ m.source_field }}</td><td class="font-mono">{{ m.canonical_field or '—' }}</td><td>{{ m.review_comments or '' }}</td>
+      <td>{% if can_reopen_mappings %}<form action="/api/mappings/reopen-rejected" method="post" class="flex gap-1"><input type="hidden" name="suggestion_id" value="{{ m.suggestion_id }}"><input name="reason" required minlength="10" placeholder="Reason (required)" aria-label="Reason for reopening {{ m.source_field }}" class="input" style="min-width:170px"><button class="btn g sm" type="submit">Reopen</button></form>{% else %}<span class="text-[10px] text-[#8A97B2]">Analyst or Admin reopens</span>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+    {% else %}<p class="mt-3 text-xs text-[#5A6A88]">No rejected proposals.</p>{% endif %}
+  </section>
+
+  <section id="information-requests" class="card">
+    <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between;padding-bottom:12px"><div><h3 style="font-size:16px">Information requests · Unmapped required fields</h3><p class="mt-1 max-w-3xl text-xs leading-5 text-[#5A6A88]">Required canonical fields without a supported source mapping create questions for the source owner or SME. Provide field definitions, source locations or an approved derivation reference—no defaults are invented.</p></div><span class="chip ex">{{ information_requests|selectattr('status','equalto','OPEN')|list|length }} OPEN</span></div>
     {% if information_requests %}
     {% set open_rfis = information_requests|selectattr('status','equalto','OPEN')|list %}
     {% set done_rfis = information_requests|rejectattr('status','equalto','OPEN')|list %}
@@ -89,7 +123,5 @@
     {% if done_rfis %}<details class="mt-3"><summary class="cursor-pointer text-xs font-bold text-[#41506B]">{{ done_rfis|length }} resolved request{{ '' if done_rfis|length == 1 else 's' }}</summary><div class="mt-3 space-y-3">{% for request in done_rfis|reverse %}{{ rfi_card(request) }}{% endfor %}</div></details>{% endif %}
     {% else %}<div class="mt-4 rounded-xl border border-dashed border-[#C3D2EC] p-5 text-center text-xs text-[#5A6A88]">No information requests yet. Requests are generated when profiling and mapping identify missing required canonical fields.</div>{% endif %}
   </section>
-
-  <section class="rounded-xl border border-blue-100 bg-blue-50 p-4 text-xs leading-5 text-blue-900"><b>P0 boundary:</b> mapping recommendations and metadata may be reviewed here. This screen does not execute target loading, reverse mapping, wave assignment or production cutover.</section>
 </div>
 {% endblock %}

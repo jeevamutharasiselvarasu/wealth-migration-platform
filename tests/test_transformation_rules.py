@@ -275,10 +275,9 @@ def test_demo_manifest_registers_a_business_rules_asset():
     import json
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
-    text = (root / "demo_data" / "knowledge" / "corecap_business_rules.md").read_text()
+    text = (root / "tests" / "fixtures" / "knowledge" / "corecap_business_rules.md").read_text()
     from control_plane.services import rule_inference as ri
-    assert sum(1 for r in ri.infer(text) if r["recognised"]) == 4
-    assert "corecap_business_rules.md" in (root / "ui" / "app.py").read_text()
+    assert sum(1 for r in ri.infer(text) if r["recognised"]) == 6
 
 
 def test_notice_text_is_cut_at_a_word_boundary():
@@ -287,3 +286,46 @@ def test_notice_text_is_cut_at_a_word_boundary():
     out = _shorten(long, 60)
     assert out.endswith("…") and len(out) <= 61 and not out.rstrip("…").endswith(("Migratio", "bus"))
     assert _shorten("short text", 60) == "short text"
+
+
+def test_strict_value_map_fails_blank_and_unlisted_values():
+    params = tr.validate_params("VALUE_MAP", {"map": {"ira": "IRA"}, "strict": True})
+    assert _run("VALUE_MAP", params, "Ira") == ("IRA", None)
+    assert _run("VALUE_MAP", params, "Estate")[0] is None and "unmapped value" in _run("VALUE_MAP", params, "Estate")[1]
+    assert _run("VALUE_MAP", params, "")[0] is None and "blank" in _run("VALUE_MAP", params, "  ")[1]
+    assert tr.is_strict("VALUE_MAP", params) and not tr.is_strict("VALUE_MAP", {"map": {"A": "B"}, "case_insensitive": True})
+
+
+def test_if_blank_derives_a_status_from_whether_a_field_is_filled():
+    params = tr.validate_params("IF_BLANK", {"when_blank": "Open", "when_filled": "Closed"})
+    assert _run("IF_BLANK", params, "") == ("Open", None) and _run("IF_BLANK", params, None) == ("Open", None)
+    assert _run("IF_BLANK", params, "2024-01-31") == ("Closed", None)
+    with pytest.raises(ValueError):
+        tr.validate_params("IF_BLANK", {"when_blank": "Open"})
+    from control_plane.services import sql_package
+    rule = {"status": "APPROVED", "rule_type": "IF_BLANK", "params": params}
+    expr = sql_package.translate("RULE:X@1", "CLOSED_DATE", rule)
+    assert expr == "CASE WHEN NULLIF(LTRIM(RTRIM(s.[CLOSED_DATE])), N'') IS NULL THEN N'Open' ELSE N'Closed' END"
+
+
+def test_lookup_returns_the_parent_value_and_reports_misses():
+    params = tr.validate_params("LOOKUP", {"parent_file": "advisors.csv", "parent_key": "Id", "return_column": "Name"})
+    table = tr.build_lookup([{"ID": "a1", "name": "Pat"}, {"ID": "a2", "name": ""}], params)
+    ctx = {tr.lookup_key(params): table}
+    assert tr.apply_rule("LOOKUP", params, " A1 ", None, ctx) == ("Pat", None)
+    assert tr.apply_rule("LOOKUP", params, "zz", None, ctx) == (None, "no matching row in the lookup file")
+    assert tr.apply_rule("LOOKUP", params, "a2", None, ctx)[0] is None
+    assert tr.apply_rule("LOOKUP", params, "", None, ctx) == (None, "blank lookup key")
+    assert tr.apply_rule("LOOKUP", params, "a1", None, {}) == (None, "lookup file not available")
+
+
+def test_lookup_needs_file_key_and_column():
+    with pytest.raises(ValueError):
+        tr.validate_params("LOOKUP", {"parent_file": "advisors.csv", "parent_key": "Id"})
+
+
+def test_lookup_translates_to_a_staging_table_lookup():
+    from control_plane.services import sql_package
+    rule = {"status": "APPROVED", "rule_type": "LOOKUP", "params": {"parent_file": "advisors.csv", "parent_key": "Id", "return_column": "Name"}}
+    expr = sql_package.translate("RULE:X@1", "ADVISOR_ID", rule)
+    assert "FROM [staging].[lkp_advisors] AS l" in expr and "l.[Name]" in expr and "l.[Id]" in expr

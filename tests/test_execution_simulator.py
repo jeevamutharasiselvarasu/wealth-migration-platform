@@ -83,16 +83,60 @@ def test_problems_can_be_acknowledged_then_resolved_with_a_reason(tmp_path):
         ex.review_failure(conn, rid, 0, "ACKNOWLEDGED", "again", "Ann")
     review = ex.list_runs(conn, "M")[0]["reviews"][0]
     assert review["status"] == "RESOLVED" and review["reviewer"] == "Ann" and "source corrected" in review["reason"]
-    assert "A2" not in str(review) and "ZZZ" not in str(review)
+    shown = str({k: v for k, v in review.items() if k != "run_id"})  # run ids are random hex and can contain "A2" by chance
+    assert "A2" not in shown and "ZZZ" not in shown
 
 
 def test_failure_review_route_is_analyst_or_admin_only():
     from ui.role_policy import allowed_roles_for
     roles = allowed_roles_for("POST", "/api/execution/runs/RUN-1/failures/0/review")
-    assert roles == {"Platform Admin", "Migration Analyst"}
+    assert roles == {"Migration Analyst", "IMO Lead"}
 
 
 def test_a_run_that_read_no_rows_is_not_reported_as_succeeded():
     assert ex.simulate(_package(), {})["status"] == "NO_DATA"
     assert ex.simulate(_package(), {"Account": []})["status"] == "NO_DATA"
     assert ex.simulate(_package(), ROWS)["status"] in ("PARTIAL_SUCCESS", "SUCCEEDED")
+
+
+def test_strict_value_map_counts_blank_and_unlisted_rows_as_failed_not_skipped():
+    pkg = _package()
+    pkg["transformation_rules"][0]["params"] = {"map": {"SCH": "SCHWAB"}, "case_insensitive": True, "strict": True}
+    pkg["canonical_to_target"][1]["required"] = True
+    rows = {"Account": [{"ACCT_NUM": "A1", "CUSTODIAN_CODE": "SCH"}, {"ACCT_NUM": "A2", "CUSTODIAN_CODE": "ZZZ"}, {"ACCT_NUM": "A3", "CUSTODIAN_CODE": ""}]}
+    t = ex.simulate(pkg, rows)
+    assert t["totals"] == {"read": 3, "loaded": 1, "skipped": 0, "failed": 2}
+    assert not any(f["reason"] == "required value blank after transformation" for f in t["failures"])
+
+
+def test_bulk_review_routes_are_approval_roles_only():
+    from ui.role_policy import allowed_roles_for
+    for path in ("/api/execution/runs/RUN-1/failures/bulk-review", "/api/execution/recommendations/bulk-decide", "/api/execution/runs/RUN-1/promote"):
+        assert allowed_roles_for("POST", path) == {"Migration Analyst", "IMO Lead"}
+
+
+def test_bulk_routes_need_a_ticked_row_and_apply_per_row_comments(tmp_path, monkeypatch):
+    import asyncio, httpx
+    from ui import app as app_module
+    sessions = app_module.session_mgr.active_sessions
+    sessions["sid"] = dict(sessions.get("sid", {}), role="Migration Analyst", name="Ann")
+
+    async def call(path, data):
+        transport = httpx.ASGITransport(app=app_module.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver", cookies={"session_id": "sid"}) as client:
+            return await client.post(path, data=data, follow_redirects=False)
+
+    r = asyncio.run(call("/api/execution/recommendations/bulk-decide", {"decision": "DISMISSED"}))
+    assert r.status_code == 303 and "Tick+at+least+one" in r.headers["location"]
+    r = asyncio.run(call("/api/execution/runs/RUN-X/failures/bulk-review", {"decision": "RESOLVED"}))
+    assert r.status_code == 303 and "Tick+at+least+one" in r.headers["location"]
+
+
+def test_attach_stage_records_the_location_on_the_stored_run():
+    import sqlite3
+    from datetime import datetime, timezone
+    c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row
+    pkg = {"meta": {"package_id": "P", "package_version": 1}}
+    rid = ex.record_run(c, "MIG", pkg, "Ann", {"status": "SUCCEEDED", "totals": {}}, datetime.now(timezone.utc), 5)
+    ex.attach_stage(c, rid, {"written": True, "path": f"stage/{rid.lower()}/", "files": []})
+    assert ex.list_runs(c, "MIG")[0]["telemetry"]["stage"]["path"] == f"stage/{rid.lower()}/"

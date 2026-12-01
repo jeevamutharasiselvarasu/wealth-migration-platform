@@ -19,6 +19,26 @@ _SEPARATORS = {"space": " ", "comma": ",", "dash": "-", "hyphen": "-", "undersco
 _ORDINALS = {"first": 0, "second": 1, "third": 2, "fourth": 3, "last": None}
 
 
+# A statement that says where a target field comes from (a mapping choice, not a transformation):
+#   Target Fund Name comes from Account CustodianName
+#   Target Open/Closed comes from Account ClosedDate using the rule "If ClosedDate is NULL, then Open Else Closed"
+_HINT = re.compile(r"^\s*target\s+(?P<target>.+?)\s+comes\s+from\s+(?P<entity>[A-Za-z]+)\s+(?P<source>[A-Za-z_]\w*)"
+                   r"(?:\s+using\s+the\s+rule\s+[\"'“‘](?P<rule>.+?)[\"'”’])?\s*\.?\s*$", re.I)
+
+
+def parse_hint(statement: str) -> Optional[Dict[str, Any]]:
+    m = _HINT.match(statement or "")
+    if not m:
+        return None
+    label = re.sub(r"[^A-Za-z0-9]+", "_", m.group("target")).strip("_").upper()
+    return {"statement": statement.strip(), "target_field": label, "entity": m.group("entity").capitalize(),
+            "source_field": m.group("source"), "rule_statement": (m.group("rule") or "").strip()}
+
+
+def split_hints(text: str) -> List[Dict[str, Any]]:
+    return [h for h in (parse_hint(s) for s in split_statements(text)) if h]
+
+
 def split_statements(text: str) -> List[str]:
     out = []
     for line in str(text or "").splitlines():
@@ -26,6 +46,32 @@ def split_statements(text: str) -> List[str]:
         if line and not line.startswith("#"):
             out.append(line)
     return out[:MAX_STATEMENTS]
+
+
+_WHERE = re.compile(r"\s*,?\s*\bwhere\s+(?P<field>[A-Za-z][A-Za-z0-9_ ]*?)\s+(?:(?P<op>=|==|<>|!=|is\s+not\s+blank|is\s+blank|is\s+not|is)\s*(?P<value>[\"'“‘][^\"'”’]+[\"'”’]|[\w.\-]+)?)\s*\.?\s*$", re.I)
+
+
+def split_condition(statement: str):
+    """'Take Code where Rank = 1' -> ('Take Code', {'field': 'Rank', 'op': '=', 'value': '1'}); no clause -> (statement, None)."""
+    m = _WHERE.search(statement or "")
+    if not m:
+        return statement, None
+    op = re.sub(r"\s+", " ", m.group("op").lower())
+    value = (m.group("value") or "").strip().strip("\"'“”‘’")
+    if op in ("is blank", "is not blank"):
+        cond = {"field": m.group("field").strip(), "op": "IS_BLANK" if op == "is blank" else "NOT_BLANK"}
+    elif value and op in ("=", "==", "is"):
+        cond = {"field": m.group("field").strip(), "op": "=", "value": value}
+    elif value and op in ("<>", "!=", "is not"):
+        cond = {"field": m.group("field").strip(), "op": "<>", "value": value}
+    else:
+        return statement, None
+    return statement[:m.start()].rstrip(" ,"), cond
+
+
+def _copy(s: str) -> Optional[Dict[str, Any]]:
+    """'Copy the value', 'Use the value as is' (usually with a where clause) -> COPY."""
+    return {"type": "COPY", "params": {}} if re.search(r"^\s*(?:copy|use|take)\b.*\b(?:as[- ]is|unchanged|the value|as it is)\b|^\s*copy\b", s, re.I) else None
 
 
 def _clean(v: str) -> str:
@@ -106,21 +152,126 @@ def _value_map(s: str) -> Optional[Dict[str, Any]]:
         m = re.match(rf"^\s*{_Q}([^\"'“‘]+?){_Q}\s*(?:->|=>|→|\bto\b|\bas\b)\s*{_Q}([^\"'”’]+?){_Q}\s*\.?\s*$", chunk, re.I)
         if m:
             pairs[_clean(m.group(1))] = _clean(m.group(2))
-    return {"type": "VALUE_MAP", "params": {"map": pairs, "case_insensitive": True}} if pairs else None
+    if not pairs:
+        return None
+    params: Dict[str, Any] = {"map": pairs, "case_insensitive": True}
+    # "...anything else is rejected / fails": a code outside the list must stop the record, not pass through
+    if re.search(r"\b(?:reject(?:ed|s)?|fail(?:s|ed)?|errors?|not\s+allowed|must\s+be\s+one\s+of)\b|\bno\s+default\b", s, re.I):
+        params["strict"] = True
+    return {"type": "VALUE_MAP", "params": params}
 
 
-_MATCHERS = (_default, _concat, _split, _date, _number, _if_equals, _value_map)
+def _if_blank(s: str) -> Optional[Dict[str, Any]]:
+    """'If ClosedDate is NULL, then Open Else Closed' -> IF_BLANK."""
+    m = re.search(rf"\b(?:if|when)\s+(?:the\s+)?[\w .]+?\s+(?:is|are)\s+(?:null|blank|empty|missing)\s*,?\s*(?:then\s+)?(?:use\s+|set\s+to\s+)?{_Q}(.+?){_Q}\s*[,;]?\s*(?:else|otherwise)\s+(?:use\s+|set\s+to\s+)?{_Q}(.+?){_Q}\s*\.?$", s, re.I)
+    return {"type": "IF_BLANK", "params": {"when_blank": _clean(m.group(1)), "when_filled": _clean(m.group(2))}} if m else None
 
 
-def infer(text: str) -> List[Dict[str, Any]]:
+_DELIMS = {"comma": ",", "dash": " - ", "hyphen": " - ", "slash": "/", "colon": ":", "semicolon": ";", "space": " ", "pipe": "|"}
+_WORD = "comma|dash|hyphen|slash|colon|semicolon|space|pipe"
+
+
+def _split_words(s: str) -> Optional[Dict[str, Any]]:
+    """'Take the part before the comma', 'the text after ' - '', 'remove everything after ' - '' -> SPLIT_PART."""
+    strip = re.search(rf"\b(?:remove|strip|drop|trim)\s+(?:everything|the\s+(?:suffix|text|part))\s+(?:after|from)\s+(?:the\s+)?(?:first\s+)?(?:[\"'“‘](.+?)[\"'”’]|({_WORD}))", s, re.I)
+    if strip:
+        return {"type": "SPLIT_PART", "params": {"delimiter": strip.group(1) or _DELIMS[strip.group(2).lower()], "index": 0}}
+    lit = re.search(r"\b(before|after)\s+(?:the\s+)?(?:first\s+)?[\"'“‘](.+?)[\"'”’]", s, re.I)
+    if lit:
+        return {"type": "SPLIT_PART", "params": {"delimiter": lit.group(2), "index": 0 if lit.group(1).lower() == "before" else 1}}
+    word = re.search(rf"\b(before|after)\s+(?:the\s+|a\s+)?(?:first\s+)?({_WORD})\b", s, re.I)
+    if word and re.search(r"\b(take|use|keep|parse|extract|part|text|name)\b", s, re.I):
+        return {"type": "SPLIT_PART", "params": {"delimiter": _DELIMS[word.group(2).lower()], "index": 0 if word.group(1).lower() == "before" else 1}}
+    return None
+
+
+def _stem(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", re.sub(r"\.[A-Za-z0-9]+$", "", str(name)).lower())
+
+
+def _lookup(s: str, relationships: List[Dict[str, str]]) -> Optional[Dict[str, Any]]:
+    """'<Target> is the <Col> of the <File> file, joined through <ChildCol>'. The parent file and key come only from a CONFIRMED
+    relationship (each item has child and parent as 'file.column'); with none that matches, the sentence is not recognised."""
+    cue = re.search(r"\b(?:look\s*up|lookup|joined?\s+(?:through|via|on|using)|taken\s+from|comes?\s+from|fetch(?:ed)?)\b", s, re.I)
+    col = re.search(r"\bthe\s+([A-Za-z][\w ]*?)\s+(?:column\s+)?(?:of|from|in)\s+(?:the\s+)?(\w+)\s+(?:file|table)", s, re.I)
+    if not cue or not col or not relationships:
+        return None
+    ret = col.group(1).strip()
+    want = _stem(col.group(2))
+    via = re.search(r"\b(?:through|via|on|using)\s+(?:the\s+)?(\w+)", s, re.I)
+    via_stem = _stem(via.group(1)) if via else ""
+    for rel in relationships:
+        pfile, _, pcol = str(rel["parent"]).rpartition(".")
+        ccol = str(rel["child"]).rpartition(".")[2]
+        pst = _stem(pfile)
+        if not (pst == want or pst.rstrip("s").endswith(want.rstrip("s"))):
+            continue
+        if via_stem and via_stem != _stem(ccol):
+            continue
+        return {"type": "LOOKUP", "params": {"parent_file": pfile, "parent_key": pcol, "return_column": ret}}
+    return None
+
+
+_MATCHERS = (_default, _if_blank, _concat, _split, _split_words, _date, _number, _if_equals, _value_map, _copy)
+
+
+def _when_text(p: Dict[str, Any]) -> str:
+    c = p.get("condition")
+    if not c:
+        return ""
+    if c["op"] == "IS_BLANK":
+        return f", only for rows where {c['field']} is blank"
+    if c["op"] == "NOT_BLANK":
+        return f", only for rows where {c['field']} is filled"
+    return f", only for rows where {c['field']} {'=' if c['op'] == '=' else 'is not'} {c['value']}"
+
+
+def meaning(rule_type: str, p: Dict[str, Any]) -> str:
+    """One plain-English sentence saying exactly what the validated rule will do (shown beside each business-rule line)."""
+    text = _meaning_core(rule_type, p)
+    return text if rule_type == "COPY" or not p.get("condition") else text.rstrip(".") + _when_text(p) + "."
+
+
+def _meaning_core(rule_type: str, p: Dict[str, Any]) -> str:
+    if rule_type == "VALUE_MAP":
+        pairs = list(p["map"].items())
+        shown = ", ".join(f"{k} becomes {v}" for k, v in pairs[:4]) + (f" and {len(pairs) - 4} more" if len(pairs) > 4 else "")
+        return f"Looks each source value up and replaces it: {shown}. Any other value passes through unchanged and is reported."
+    if rule_type == "DATE_FORMAT":
+        return f"Reads dates written as {', '.join(p['input_formats'])} and writes them as YYYY-MM-DD. A date in any other layout is reported."
+    if rule_type == "NUMBER_CLEAN":
+        return f"Removes {p['strip_chars'] or 'no'} characters, treats (x) as negative if enabled, and rounds to {p['decimals']} decimals."
+    if rule_type == "CONCAT":
+        return f"Joins {', '.join(p['sources'])} with '{p['separator']}' (blank parts are skipped and reported)."
+    if rule_type == "SPLIT_PART":
+        return f"Splits on '{p['delimiter']}' and keeps part {p['index'] + 1}."
+    if rule_type == "DEFAULT_IF_BLANK":
+        return f"Uses '{p['default']}' only when the source value is empty."
+    if rule_type == "IF_BLANK":
+        return f"Writes '{p['when_blank']}' when the source value is empty, otherwise '{p['when_filled']}'."
+    if rule_type == "COPY":
+        return "Uses the source value unchanged" + _when_text(p) + "."
+    if rule_type == "LOOKUP":
+        return f"Uses the mapped value as the key and returns {p['return_column']} from {p['parent_file']} where {p['parent_key']} matches. No match, or a blank key, is reported."
+    return f"Replaces '{p['when_equals']}' with '{p['then']}'; other values are kept."
+
+
+def infer(text: str, relationships: Optional[List[Dict[str, str]]] = None) -> List[Dict[str, Any]]:
     """One result per statement: a validated proposal or an explicit 'not recognised'."""
     results = []
     for stmt in split_statements(text):
-        hit = None
-        for matcher in _MATCHERS:
+        if parse_hint(stmt):
+            continue  # a mapping choice, read by target mapping (split_hints), not a transformation rule
+        stmt_full = stmt
+        stmt, condition = split_condition(stmt)
+        hit = _lookup(stmt, relationships or [])
+        for matcher in (() if hit else _MATCHERS):
             hit = matcher(stmt)
             if hit:
                 break
+        if hit and condition:
+            hit = {**hit, "params": {**hit["params"], "condition": condition}}
+        stmt = stmt_full
         if not hit:
             results.append({"statement": stmt, "recognised": False, "reason": "No supported pattern matched; write it as a rule or create it manually."})
             continue
@@ -130,7 +281,8 @@ def infer(text: str) -> List[Dict[str, Any]]:
             results.append({"statement": stmt, "recognised": False, "reason": f"Matched {tr.RULE_TYPES[hit['type']]['label']} but it is invalid: {exc}"})
             continue
         results.append({"statement": stmt, "recognised": True, "rule_type": hit["type"], "params": params,
-                        "explanation": f"{tr.RULE_TYPES[hit['type']]['label']}: {tr.RULE_TYPES[hit['type']]['help']}"})
+                        "explanation": f"{tr.RULE_TYPES[hit['type']]['label']}: {tr.RULE_TYPES[hit['type']]['help']}",
+                        "meaning": meaning(hit["type"], params)})
     return results
 
 
@@ -139,10 +291,10 @@ def rule_id_for(rule_type: str, params: Dict[str, Any]) -> str:
     return f"INF_{rule_type}_{digest}"[:41]
 
 
-def save_drafts(conn: sqlite3.Connection, text: str, actor: str, source_label: str = "") -> Dict[str, Any]:
+def save_drafts(conn: sqlite3.Connection, text: str, actor: str, source_label: str = "", relationships: Optional[List[Dict[str, str]]] = None) -> Dict[str, Any]:
     """Create DRAFT rule versions for recognised statements. Identical live rules are not duplicated."""
     created, skipped, unrecognised = [], [], []
-    for r in infer(text):
+    for r in infer(text, relationships):
         if not r["recognised"]:
             unrecognised.append(r)
             continue

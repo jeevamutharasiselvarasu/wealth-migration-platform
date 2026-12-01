@@ -7,9 +7,12 @@ import json
 import pandas as pd
 from typing import Dict, Any, List, Optional
 from datetime import datetime, timezone
-from control_plane.kernel.wealth_kernel import WealthManagementKnowledgeKernel
-from control_plane.db import get_db_connection, init_db
+from control_plane.kernel.canonical_catalog import CanonicalCatalog
+from control_plane import file_store
+from control_plane.db import get_db_connection, init_db, table_exists
 from control_plane.services.source_file_adapter import read_source_records
+from control_plane.services import document_text
+from control_plane.services.firm_config import P0_ENTITIES as _P0
 
 SOURCE_UPLOAD_ROOT = Path(__file__).resolve().parents[1] / "App_Data" / "source_uploads"
 
@@ -43,7 +46,7 @@ class WorkspaceStateStore:
 
         # 2. Entity Scopes Storage (In Scope vs Out of Scope)
         self.entity_scopes: Dict[str, str] = {}
-        for category, entities in WealthManagementKnowledgeKernel.get_canonical_entities().items():
+        for category, entities in CanonicalCatalog.get_canonical_entities().items():
             for ent in entities:
                 self.entity_scopes[ent["entity_name"]] = ent["default_scope"]
 
@@ -65,9 +68,7 @@ class WorkspaceStateStore:
 
         conn = get_db_connection()
         try:
-            has_events = conn.execute(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'workflow_events'"
-            ).fetchone() is not None
+            has_events = table_exists(conn, "workflow_events")
             row = conn.execute(
                 """SELECT migration_id FROM workflow_events
                    WHERE event_type = 'MIGRATION_CONTEXT_UPDATED'
@@ -99,9 +100,9 @@ class WorkspaceStateStore:
                     if entity not in self.P0_ENTITIES and entity != "Needs clarification":
                         continue
                     stored_path = record.get("stored_path")
-                    if stored_path and Path(stored_path).is_file():
+                    if stored_path and file_store.is_file(stored_path):
                         try:
-                            records = read_source_records(record.get("filename", "source.csv"), Path(stored_path).read_bytes())
+                            records = read_source_records(record.get("filename", "source.csv"), file_store.read_bytes(stored_path))
                             record.setdefault("columns", list(records[0].keys()) if records else [])
                             record.setdefault("row_count", len(records))
                             record.setdefault("column_count", len(record.get("columns", [])))
@@ -174,12 +175,12 @@ class WorkspaceStateStore:
                     doc = dict(payload)
                     if doc and not any(existing.get("id") == doc.get("id") for existing in self.firm_knowledge_docs):
                         self.firm_knowledge_docs.append(doc)
+                elif event["event_type"] == "KNOWLEDGE_ASSET_REMOVED":
+                    self.firm_knowledge_docs[:] = [d for d in self.firm_knowledge_docs if d.get("id") != event["aggregate_id"]]
 
         conn = get_db_connection()
         try:
-            has_requests = conn.execute(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'mapping_information_requests'"
-            ).fetchone() is not None
+            has_requests = table_exists(conn, "mapping_information_requests")
             request_rows = conn.execute(
                 """SELECT request_id, migration_id, entity_name, canonical_field, source_file,
                           status, question, requested_by, created_utc, resolved_utc, resolution, response
@@ -196,9 +197,7 @@ class WorkspaceStateStore:
                  "resolution": row["resolution"], "response": row["response"]}
                 for row in request_rows
             ]
-            has_mcl_runs = conn.execute(
-                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'mcl_execution_runs'"
-            ).fetchone() is not None
+            has_mcl_runs = table_exists(conn, "mcl_execution_runs")
             run_rows = conn.execute(
                 """SELECT mcl_run_id, status, entity_summary_json, relationship_summary_json,
                           execution_boundary_json, executed_utc
@@ -351,8 +350,8 @@ class WorkspaceStateStore:
                 conn.execute(
                     "INSERT INTO mapping_suggestions "
                     "(suggestion_id, run_id, migration_id, entity_name, source_field, canonical_field, "
-                    "proposed_rule, confidence_score, status, created_utc) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?)",
+                    "proposed_rule, confidence_score, status, created_utc, inference_basis) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)",
                     (
                         f"MAPSUG-{run_id}-{index}-{uuid.uuid4().hex[:8]}",
                         run_id,
@@ -363,6 +362,8 @@ class WorkspaceStateStore:
                         proposed_rule,
                         float(field_lineage.get("confidence", mapping_result.get("confidence_score", 0.0))),
                         now,
+                        field_lineage.get("basis_note") or (("Inferred from name and values: " + "; ".join(map(str, field_lineage.get("evidence") or [])))
+                        if field_lineage.get("mapping_basis") == "NAME_VALUE_INFERENCE" else None),
                     ),
                 )
             conn.commit()
@@ -395,10 +396,7 @@ class WorkspaceStateStore:
                     and existing.get("content_sha256") == content_sha256):
                 existing["_duplicate_upload"] = True
                 return existing
-        upload_dir = SOURCE_UPLOAD_ROOT / safe_entity
-        upload_dir.mkdir(parents=True, exist_ok=True)
-        stored_path = upload_dir / f"{uuid.uuid4().hex}_{safe_name}"
-        stored_path.write_bytes(content_bytes)
+        stored_path = file_store.write(SOURCE_UPLOAD_ROOT / safe_entity, f"{uuid.uuid4().hex}_{safe_name}", content_bytes)
 
         record = {
             "file_id": uuid.uuid4().hex,
@@ -407,7 +405,7 @@ class WorkspaceStateStore:
             "source_role": str(source_role or "ENTITY_MASTER").strip().upper(),
             "entity_name": entity_name,
             "migration_id": migration_id,
-            "stored_path": str(stored_path.resolve()),
+            "stored_path": str(stored_path.resolve()) if isinstance(stored_path, Path) else str(stored_path),
             "uploaded_at": datetime.now(timezone.utc).isoformat(),
             "size_bytes": len(content_bytes),
             "row_count": len(records),
@@ -478,7 +476,7 @@ class WorkspaceStateStore:
         self.generated_dashboard = self._build_dashboard_from_form()
         return self.generated_dashboard
 
-    P0_ENTITIES = {"Account", "Client", "Household"}
+    P0_ENTITIES = set(_P0)
 
     def save_entity_scopes(self, scopes_map: Dict[str, str]):
         """Persist only the three entities enabled in the P0 source-to-canonical workflow."""
@@ -489,7 +487,7 @@ class WorkspaceStateStore:
 
     def get_full_menu_card(self) -> Dict[str, List[Dict[str, Any]]]:
         """Expose only Account, Client, and Household in the P0 scope selector."""
-        catalog = WealthManagementKnowledgeKernel.get_canonical_entities()
+        catalog = CanonicalCatalog.get_canonical_entities()
         result = {}
         for class_name, entities in catalog.items():
             scoped_entities = []
@@ -506,7 +504,7 @@ class WorkspaceStateStore:
     def get_in_scope_entities(self) -> List[Dict[str, Any]]:
         """Return only explicitly in-scope P0 entities; exclude all other canonical entities."""
         in_scope_list = []
-        catalog = WealthManagementKnowledgeKernel.get_canonical_entities()
+        catalog = CanonicalCatalog.get_canonical_entities()
         for entities in catalog.values():
             for ent in entities:
                 if ent["entity_name"] not in self.P0_ENTITIES:
@@ -586,19 +584,10 @@ class WorkspaceStateStore:
         """Return in-scope source upload cards, presenting source Client as canonical Client."""
         result = []
         for entity in self.get_in_scope_entities():
-            if entity["entity_name"] == "Client":
-                alias = dict(entity)
-                alias["entity_name"] = "Client"
-                alias["canonical_entity_name"] = "Client"
-                alias["expected_file"] = "clients.csv"
-                alias["required_fields"] = ["CLIENT_ID", "LEGAL_NAME", "TAX_ID", "CLIENT_TYPE"]
-                alias["sample_file_info"] = self.entity_sample_files.get("Client")
-                alias["source_files"] = self.entity_source_files.get("Client", {})
-                result.append(alias)
-            else:
-                item = dict(entity)
-                item["source_files"] = self.entity_source_files.get(entity["entity_name"], {})
-                result.append(item)
+            item = dict(entity)
+            item["source_files"] = self.entity_source_files.get(entity["entity_name"], {})
+            item["sample_file_info"] = self.entity_sample_files.get(entity["entity_name"])
+            result.append(item)
         return result
 
     def add_firm_file(self, filename: str, category: str, content_bytes: bytes) -> Dict[str, Any]:
@@ -654,6 +643,8 @@ class WorkspaceStateStore:
                     return []
 
                 columns = discover_columns(payload)
+            elif suffix in document_text.DOCUMENT_SUFFIXES:
+                extracted_text = document_text.extract(suffix, content_bytes)
             elif suffix in {".csv", ".tsv"}:
                 import csv
                 reader = csv.reader(content_bytes.decode("utf-8-sig").splitlines(), delimiter="\t" if suffix == ".tsv" else ",")
@@ -673,7 +664,7 @@ class WorkspaceStateStore:
         summary = ("Extracted " + str(len(columns)) + " column names: " + ", ".join(map(str, columns[:20])) if columns else "Extracted " + str(len(lines)) + " non-empty knowledge lines.")
         rules = [line for line in lines if any(token in line.lower() for token in ("mapping", "canonical", "transform", "rule:", "source field", "target field"))][:12]
         doc_record = {
-            "id": f"DOC-{len(self.firm_knowledge_docs) + 1:03d}",
+            "id": "DOC-%03d" % (1 + max([int(str(d.get("id", "DOC-0")).split("-")[-1]) for d in self.firm_knowledge_docs if str(d.get("id", "")).split("-")[-1].isdigit()] or [0])),
             "filename": Path(filename).name,
             "category": category,
             "size_bytes": len(content_bytes),
@@ -682,7 +673,7 @@ class WorkspaceStateStore:
             "extracted_columns": list(map(str, columns)),
             "transferable_knowledge": rules,
             "content_preview": "\n".join(lines[:30])[:5000],
-            "full_text": extracted_text[:FULL_TEXT_LIMIT] if suffix in {".md", ".txt"} else "",
+            "full_text": extracted_text[:FULL_TEXT_LIMIT] if suffix in {".md", ".txt"} | document_text.DOCUMENT_SUFFIXES else "",
             "status": "REGISTERED_REVIEW_REQUIRED",
         }
         self.firm_knowledge_docs.append(doc_record)
@@ -737,7 +728,7 @@ class WorkspaceStateStore:
         return {
             "firm_name": firm_name,
             "program_status": "P0_SOURCE_TO_CANONICAL",
-            "canonical_entities": ["Account", "Client", "Household"],
+            "canonical_entities": list(self.P0_ENTITIES),
             "mapping_direction": "source_to_canonical",
             "target_mapping_status": "DEFERRED",
             "knowledge_asset_count": len(knowledge_assets),

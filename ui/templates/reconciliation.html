@@ -1,222 +1,308 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="space-y-5 max-w-6xl">
-    <nav aria-label="Validation workflow navigation" class="flex flex-wrap gap-2">
-        <a href="/agent-pipeline" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700">← Mapping & approvals</a>
-        <a href="/entity-sample-files" class="rounded-lg border border-[#D9E3F5] bg-white px-3 py-2 text-xs font-bold text-[#41506B]">Source inventory</a>
-        <a href="/hitl" class="rounded-lg border border-[#D9E3F5] bg-white px-3 py-2 text-xs font-bold text-[#41506B]">Open review queue</a>
-    </nav>
-    <section class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm">
-        <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-            <div class="flex items-start gap-3">
-                <div>
-                    <h1 class="text-xl font-bold text-[#152C6B]">Mapping Validation Review</h1>
-                    <p class="mt-1 max-w-2xl text-xs leading-5 text-[#5A6A88]">Review source-to-canonical readiness for Account, Household and Client. P0 validates mappings and documented relationships; target-side financial reconciliation is deferred.</p>
-                </div>
-            </div>
+<div class="page" style="padding-block:0">
+    {% set vtitle = {"rules": "Target validation", "execution": "ADF Execution"}.get(view, "Mapping Validation Review") %}
+    <div class="ph">
+        <div>
+            {% if view == 'rules' %}
+            <div class="ey dm">Stage 10 · Validation · Target validation</div>
+            <h1>Target validation</h1>
+            <p>Predefined checks on the data the pipeline actually loaded into the target database (counts only, read-only), plus extra cases the Validation Specialist defines below. Findings are accepted only through an exception that a different approver decides.</p>
+            {% elif view == 'execution' %}
+            <div class="ey dm">Stage 09 · Data plane · ADF Execution</div>
+            <h1>ADF Execution</h1>
+            <p>{% if dp and dp.pkg %}Start a batch through Data Factory and follow it here: raw files to canonical to the mirror in the XODUS database. Nothing reaches the live tables until stage 10.{% else %}Run the pipeline by hand in Data Factory and follow it here.{% endif %}</p>
+            {% else %}
+            <div class="ey dm">Stage 05 · Transformed · Mapping Validation Review</div>
+            <h1>Mapping Validation Review</h1>
+            <p>Review source-to-canonical readiness for {{ (in_scope_entities or pilot_entities)|join(', ') }}.</p>
+            {% endif %}
         </div>
+        <div style="display:flex;gap:6px;align-items:flex-start"><span class="chip c">{{ {'rules': 'Validation', 'reconcile': 'Transformed'}.get(view, 'Data plane') }}</span></div>
+    </div>
+    {% if view == 'rules' %}<div class="ins"><b>Target validation.</b> Rules are defined after execution and check the data that was run. Post-execution checks use the Execution results; adopting or retiring a rule is recorded in the audit log.</div>
+    {% elif view == 'execution' %}<div class="ins"><b>Data plane.</b> {% if dp and dp.pkg %}A Migration Analyst or IMO Lead starts a batch below; XODUS starts PL_XODUS_Run in Data Factory and reads the run log (xodus_ops) to show each step.{% else %}Manual run in ADF for now. The platform writes the canonical files, you start the pipeline in Data Factory, and the platform reads the pipeline's run log to see the result.{% endif %}</div>
+    {% else %}<div class="ins"><b>Validation.</b> Runs the approved mappings over the sample files and checks the result. Only validation and reconciliation results are produced.</div>{% endif %}
+    {% if view == 'rules' %}<section class="kpis" aria-label="Validation rules summary">
+        <div class="kpi"><small>Active rules</small><b>{{ scenarios|selectattr('status','equalto','ACTIVE')|list|length }}</b><span>run with every validation</span></div>
+        <div class="kpi"><small>Drafts to review</small><b>{{ scenarios|selectattr('status','equalto','DRAFT')|list|length }}</b><span>not evaluated until adopted</span></div>
+        <div class="kpi"><small>Retired</small><b>{{ scenarios|selectattr('status','equalto','RETIRED')|list|length }}</b><span>kept for the audit trail</span></div>
     </section>
+    {% elif view == 'execution' %}<section class="kpis" aria-label="Execution summary">
+        {% set _stale = dp and dp.package_stale %}<div class="kpi"><small>Deployment package</small><b>{{ ('Out of date' if _stale else 'Ready') if has_package else 'Not built' }}</b><span>{{ ('regenerate it in Transformation SQL' if _stale else 'latest stored package') if has_package else 'build one in Transformation SQL' }}</span></div>
+        <div class="kpi"><small>Latest ADF run</small><b>{{ (run_status.status if run_status else 'Not checked')|replace('_', ' ')|title }}</b><span>manual run in ADF, read from the run log</span></div>
+    </section>
+    {% else %}
+    {% if progress %}<section class="kpis" aria-label="Validation summary">
+        <div class="kpi"><small>Mappings approved</small><b>{{ progress.mappings_approved }}</b><span>ready to run</span></div>
+        <div class="kpi"><small>Proposals waiting</small><b>{{ progress.proposals_pending }}</b><span>not yet in a run</span></div>
+        <div class="kpi"><small>Files confirmed</small><b>{{ progress.files_confirmed }} / {{ progress.files_total }}</b><span>{{ progress.files_pending }} awaiting review</span></div>
+    </section>{% endif %}
+    {% endif %}
 
-    <section class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm">
-        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#E9EFF9] pb-3">
-            <div><h2 class="text-sm font-bold text-[#152C6B]">Approved source-to-canonical mappings</h2>
+    {% if view == 'reconcile' %}
+    <section class="card">
+        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between;padding-bottom:12px">
+            <div><h3 style="font-size:16px">Approved source-to-canonical mappings</h3>
             <p class="mt-1 text-xs leading-5 text-[#5A6A88]">Persisted mapping catalogue for this migration. Approved rules can be reused for later files belonging to the same entity.</p></div>
-            <div class="flex gap-2"><span class="rounded-full border border-teal-200 bg-teal-50 px-3 py-1.5 font-mono text-[10px] font-bold text-teal-800">{{ approved_mappings|length }} APPROVED</span>
-            <span class="rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 font-mono text-[10px] font-bold text-amber-800">{{ pending_count }} PENDING</span></div>
+            <div class="flex gap-2"><span class="pill border-teal-200 bg-teal-50 text-teal-800">{{ approved_mappings|length }} APPROVED</span>
+            <span class="pill border-amber-200 bg-amber-50 text-amber-800">{{ pending_count }} PENDING</span></div>
         </div>
         {% if approved_mappings %}
-        <div class="mt-3 overflow-x-auto"><table class="w-full min-w-[760px] text-left">
-            <thead class="border-b border-[#E9EFF9] bg-[#F8FAFD] font-mono text-[9px] uppercase tracking-wider text-[#8A97B2]"><tr><th class="p-3">Entity</th><th class="p-3">Source field</th><th class="p-3">Canonical field</th><th class="p-3">Transformation</th><th class="p-3">Confidence</th><th class="p-3">Reviewer</th><th class="p-3">Approved at</th></tr></thead>
-            <tbody class="divide-y divide-[#E9EFF9] text-[11px]">
-            {% for mapping in approved_mappings %}
-            <tr><td class="p-3 font-bold text-[#152C6B]">{{ mapping.entity_name }}</td><td class="p-3 font-mono">{{ mapping.source_field }}</td><td class="p-3 font-mono font-bold text-teal-700">{{ mapping.canonical_field|default('—', true) }}</td><td class="p-3 font-mono">{{ mapping.transformation_expression|default('DIRECT_COPY') }}</td><td class="p-3">{{ ((mapping.confidence_score|float)*100)|round(1) }}%</td><td class="p-3">{{ mapping.reviewer|default(mapping.created_by|default('Recorded')) }}</td><td class="p-3 text-[#5A6A88]">{{ (mapping.reviewed_utc|default(mapping.updated_utc|default('—')))|string|truncate(10, True, '') }}</td></tr>
+        {% for ent_name, ent_rows in approved_mappings|groupby('entity_name') %}
+        <details class="ent"><summary><b class="en">{{ ent_name }}</b><span class="chip">{{ ent_rows|length }} mapping{{ '' if ent_rows|length == 1 else 's' }}</span></summary>
+        <div class="tw"><table class="w-full min-w-[680px] text-left">
+            <thead><tr><th>Source field</th><th>Canonical field</th><th>Transformation</th><th>Confidence</th><th>Reviewer</th><th>Approved at</th></tr></thead>
+            <tbody>
+            {% for mapping in ent_rows %}
+            <tr><td class="font-mono">{{ mapping.source_field }}</td><td class="font-mono font-bold">{{ mapping.canonical_field|default('—', true) }}</td><td class="font-mono">{{ mapping.transformation_expression|default('DIRECT_COPY') }}</td><td>{{ ((mapping.confidence_score|float)*100)|round(1) }}%</td><td class="nw">{{ mapping.reviewer|default(mapping.created_by|default('Recorded')) }}</td><td class="nw">{{ (mapping.reviewed_utc|default(mapping.updated_utc|default('—')))|string|truncate(10, True, '') }}</td></tr>
             {% endfor %}
-            </tbody></table></div>
+            </tbody></table></div></details>
+        {% endfor %}
         {% else %}
         <div class="mt-4 rounded-xl border border-dashed border-[#C3D2EC] bg-[#F8FAFD] p-6 text-center"><div class="font-bold text-[#152C6B]">No approved mappings recorded for this migration yet</div>
         <p class="mt-1 text-xs text-[#5A6A88]">Approve a proposal in Mapping Studio. It should appear here once approval is saved.</p>
-        <a href="/agent-pipeline#pending-mappings" class="mt-3 inline-block rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-bold text-white">Open Mapping Studio →</a></div>
+        <a href="/agent-pipeline#pending-mappings" class="btn p sm">Open Mapping Studio →</a></div>
         {% endif %}
     </section>
-    <section class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm">
-        <div class="border-b border-[#E9EFF9] pb-3"><h2 class="text-sm font-bold text-[#152C6B]">Mapping lineage & run evidence</h2>
-        <p class="mt-1 text-xs leading-5 text-[#5A6A88]">Field-level lineage from profiling and mapping runs, including unmapped fields and proposed rules.</p></div>
+    <section class="card">
+        <div style="padding-bottom:12px"><h3 style="font-size:16px">Mapping lineage & run evidence</h3>
+        <p class="mt-1 text-xs leading-5 text-[#5A6A88]">Field-level lineage from profiling and mapping runs, including unmapped fields and proposed rules. Status is the field's approval state now.</p></div>
         {% if mapping_lineage %}
         <div class="mt-3 overflow-x-auto"><table class="w-full min-w-[720px] text-left">
-        <thead class="border-b border-[#E9EFF9] bg-[#F8FAFD] font-mono text-[9px] uppercase tracking-wider text-[#8A97B2]"><tr><th class="p-3">Entity</th><th class="p-3">Source field</th><th class="p-3">Canonical field</th><th class="p-3">Rule</th><th class="p-3">Status</th><th class="p-3">Run</th></tr></thead>
-        <tbody class="divide-y divide-[#E9EFF9] text-[11px]">{% for item in mapping_lineage %}
-        <tr><td class="p-3 font-bold text-[#152C6B]">{{ item.entity_name }}</td><td class="p-3 font-mono">{{ item.source_column }}</td><td class="p-3 font-mono text-teal-700">{{ item.canonical_column|default('UNMAPPED', true) }}</td><td class="p-3">{{ item.applied_rule|default('No rule recorded', true) }}</td><td class="p-3">{{ item.validation_status }}</td><td class="p-3 font-mono text-[10px]">{{ item.run_id }}</td></tr>
+        <thead><tr><th>Entity</th><th>Source field</th><th>Canonical field</th><th>Rule</th><th>Status</th><th>Run</th></tr></thead>
+        <tbody>{% for item in mapping_lineage %}
+        <tr><td class="font-bold">{{ item.entity_name }}</td><td class="font-mono">{{ item.source_column }}</td><td class="font-mono">{{ item.canonical_column|default('UNMAPPED', true) }}</td><td>{{ item.applied_rule|default('No rule recorded', true) }}</td><td>{{ item.validation_status }}</td><td class="font-mono">{{ item.run_id }}</td></tr>
         {% endfor %}</tbody></table></div>
         {% else %}<p class="mt-3 rounded-xl bg-[#F8FAFD] p-4 text-xs text-[#5A6A88]">No mapping lineage recorded for this migration yet. Generate proposals from approved source files first.</p>{% endif %}
         {% if mapping_runs %}<div class="mt-4"><h3 class="mb-2 text-xs font-bold text-[#152C6B]">Recent mapping runs</h3><div class="space-y-2">{% for run in mapping_runs %}
         <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E9EFF9] p-3 text-[10px]"><span class="font-bold text-[#152C6B]">{{ run.entity_name }} · {{ run.run_id }}</span><span class="text-[#5A6A88]">{{ run.source_record_count }} records · {{ ((run.confidence_score|float)*100)|round(1) }}% confidence</span><span class="font-mono text-[#5A6A88]">{{ run.status }} · {{ run.executed_utc }}</span></div>
         {% endfor %}</div></div>{% endif %}
     </section>
-
-    <section class="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <article class="rounded-xl border border-[#D9E3F5] bg-white p-4 shadow-sm">
-            <div class="font-mono text-[9px] uppercase tracking-wider text-[#8A97B2]">Entity scope</div>
-            <div class="mt-2 text-base font-bold text-[#152C6B]">3 entities</div>
-            <div class="mt-1 text-[10px] text-[#5A6A88]">Account · Household · Client</div>
-        </article>
-        <article class="rounded-xl border border-[#D9E3F5] bg-white p-4 shadow-sm">
-            <div class="font-mono text-[9px] uppercase tracking-wider text-[#8A97B2]">Validation focus</div>
-            <div class="mt-2 text-base font-bold text-[#152C6B]">Keys & required fields</div>
-            <div class="mt-1 text-[10px] text-[#5A6A88]">Completeness, uniqueness and documented relationships</div>
-        </article>
-        <article class="rounded-xl border border-[#D9E3F5] bg-white p-4 shadow-sm">
-            <div class="font-mono text-[9px] uppercase tracking-wider text-[#8A97B2]">Release control</div>
-            <div class="mt-2 text-base font-bold text-amber-700">Human review</div>
-            <div class="mt-1 text-[10px] text-[#5A6A88]">Unresolved issues must be reviewed before approval</div>
-        </article>
+    <section class="kpis" style="grid-template-columns:repeat(3,1fr)">
+        <article class="kpi"><small>Entity scope</small><b style="font-size:18px">3 entities</b><span>Account · Household · Client</span></article>
+        <article class="kpi"><small>Validation focus</small><b style="font-size:18px">Keys &amp; required fields</b><span>Completeness, uniqueness and documented relationships</span></article>
+        <article class="kpi"><small>Release control</small><b style="font-size:18px;color:var(--warn)">Human review</b><span>Unresolved issues must be reviewed before approval</span></article>
     </section>
+    {% endif %}
 
     {% if error %}<div class="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800" role="alert">{{ error }}</div>{% endif %}
     {% if notice %}<div class="rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs text-teal-800" role="status">{{ notice }}</div>{% endif %}
+    {% if view in ('reconcile', 'execution') %}
     {% if drift %}<section id="source-drift" class="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-xs text-amber-900"><h2 class="text-sm font-bold">Source drift: {{ drift|length }} approved mapping(s) no longer match the source files</h2>
         <p class="mt-1">A source file was replaced or changed after these mappings were approved. Re-confirm the files or revisit the mappings before validating; nothing was changed automatically.</p>
         <ul class="mt-2 list-disc pl-5">{% for d in drift %}<li><span class="font-mono">{{ d.entity }}.{{ d.source_field }}</span> → <span class="font-mono">{{ d.canonical_field }}</span>: {{ d.detail }}</li>{% endfor %}</ul></section>{% endif %}
-    <section id="validation-results" class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E9EFF9] pb-3">
+    {% endif %}
+    {% if view == 'reconcile' %}
+    <section id="validation-results" class="card">
+        <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between;padding-bottom:12px">
             <div>
-                <h2 class="text-sm font-bold text-[#152C6B]">Validation results</h2>
+                <h3 style="font-size:16px">Validation results</h3>
                 <p class="mt-1 text-xs text-[#5A6A88]">Runs checks on approved mappings and confirmed source files. Values are checked as supplied, before transformations. No target load is verified.</p>
             </div>
-            {% if validation_run %}<form action="/api/validation/signoff-evidence/save" method="post" class="inline">{% if adf_status and adf_status.stale_reasons %}<input name="stale_reason" minlength="10" placeholder="Package is stale: why sign off anyway? (or generate a new package)" class="mr-2 w-80 rounded-lg border border-amber-300 px-2 py-2 text-xs" data-testid="stale-reason">{% endif %}<button class="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-bold text-blue-700">Save sign-off evidence with this migration</button></form>{% endif %}
-            {% if adf_status %}<div class="mt-2 rounded-lg border {{ 'border-amber-300 bg-amber-50 text-amber-900' if adf_status.stale_reasons else 'border-emerald-300 bg-emerald-50 text-emerald-900' }} p-2 text-[11px]" data-testid="signoff-adf">ADF package {{ adf_status.latest.artifact_id }} v{{ adf_status.latest.artifact_version }}: <b>{{ 'STALE' if adf_status.stale_reasons else 'CURRENT' }}</b>{% if adf_status.stale_reasons %} &mdash; {{ adf_status.stale_reasons|join(' ') }}{% endif %}{% if adf_status.stale_reasons %}<form action="/api/target-mapping/adf-package" method="post" class="mt-1"><input type="hidden" name="return_to" value="reconciliation"><button class="rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-[11px] font-bold text-amber-900" data-testid="regen-package">Regenerate package from the current approved state</button></form>{% endif %}</div>{% endif %}
+            {% if validation_run %}<form action="/api/validation/signoff-evidence/save" method="post" class="inline">{% if adf_status and adf_status.stale_reasons %}<input name="stale_reason" minlength="10" placeholder="Package is stale: why sign off anyway? (or generate a new package)" class="input w-80" data-testid="stale-reason">{% endif %}<button class="btn g sm">Save sign-off evidence with this migration</button></form>{% endif %}
+            {% if adf_status %}<div class="mt-2 rounded-lg border {{ 'border-amber-300 bg-amber-50 text-amber-900' if adf_status.stale_reasons else 'border-emerald-300 bg-emerald-50 text-emerald-900' }} p-2 text-[11px]" data-testid="signoff-adf">ADF package {{ adf_status.latest.artifact_id }} v{{ adf_status.latest.artifact_version }}: <b>{{ 'STALE' if adf_status.stale_reasons else 'CURRENT' }}</b>{% if adf_status.stale_reasons %} &mdash; {{ adf_status.stale_reasons|join(' ') }}{% endif %}{% if adf_status.stale_reasons %}<form action="/api/target-mapping/adf-package" method="post" class="mt-1"><input type="hidden" name="return_to" value="reconciliation"><button class="btn g sm" data-testid="regen-package">Regenerate package from the current approved state</button></form>{% endif %}</div>{% endif %}
             {% if stored_signoff %}<div class="mt-2 text-[11px] text-[#5A6A88]">Saved: {% for a in stored_signoff[:3] %}<span class="mr-3"><span class="font-mono">{{ a.artifact_id }}</span> v{{ a.artifact_version }} · {{ a.generated_by }} · {{ a.generated_utc[:19] }} · <a href="/api/artifacts/{{ a.artifact_id }}/download" class="font-bold text-blue-700">Export copy</a></span>{% endfor %}</div>{% endif %}
             {% if can_run_validation %}
-            <form action="/api/validation/run" method="post"><button type="submit" class="rounded-xl bg-[#2563EB] px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-700">{{ 'Run validation again' if validation_run else 'Run validation checks' }}</button></form>
+            <form action="/api/validation/run" method="post"><button type="submit" class="btn p sm">{{ 'Run validation again' if validation_run else 'Run validation checks' }}</button></form>
             {% else %}
             <span class="text-[10px] text-[#5A6A88]">Validation Specialist or Platform Admin runs these checks.</span>
             {% endif %}
         </div>
         {% if validation_run %}
         <p class="mt-3 text-[11px] text-[#5A6A88]">Run {{ validation_run.run_id }} · {{ validation_run.executed_by }} · {{ validation_run.executed_utc[:19] }}</p>
+        {% if validation_run.stale %}<div class="exc mt-2" data-testid="validation-stale"><b>Out of date.</b> Mappings were approved or changed after this run, so it no longer covers them. Run the validation again; stage 05 counts as done only then.</div>{% endif %}
         <div class="mt-2 flex flex-wrap gap-2 text-[10px] font-bold">
-            <span class="rounded-full border px-3 py-1 {% if validation_run.status == 'PASS' %}border-teal-200 bg-teal-50 text-teal-800{% elif validation_run.status == 'FAIL' %}border-rose-200 bg-rose-50 text-rose-800{% else %}border-amber-200 bg-amber-50 text-amber-800{% endif %}">Overall: {{ validation_run.status }}</span>
-            <span class="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-teal-800">{{ validation_run.summary.PASS }} passed</span>
-            <span class="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-amber-800">{{ validation_run.summary.WARN + validation_run.summary.NOT_EVALUATED }} warnings / not evaluated</span>
-            <span class="rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-rose-800">{{ validation_run.summary.FAIL }} failed</span>
-            {% if validation_run.effective_status != validation_run.status %}<span class="rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-teal-800">After approved exceptions: {{ validation_run.effective_status }}</span>{% endif %}
+            <span class="pill {% if validation_run.status == 'PASS' %}approved{% elif validation_run.status == 'FAIL' %}failed{% else %}review{% endif %}">Overall: {{ validation_run.status }}</span>
+            <span class="pill border-teal-200 bg-teal-50 text-teal-800">{{ validation_run.summary.PASS }} passed</span>
+            <span class="pill border-amber-200 bg-amber-50 text-amber-800">{{ validation_run.summary.WARN + validation_run.summary.NOT_EVALUATED }} warnings / not evaluated</span>
+            <span class="pill border-rose-200 bg-rose-50 text-rose-800">{{ validation_run.summary.FAIL }} failed</span>
+            {% if validation_run.effective_status != validation_run.status %}<span class="pill border-teal-200 bg-teal-50 text-teal-800">After approved exceptions: {{ validation_run.effective_status }}</span>{% endif %}
         </div>
         <div class="mt-3 overflow-x-auto"><table class="w-full min-w-[640px] text-left">
-            <thead class="border-b border-[#E9EFF9] bg-[#F8FAFD] font-mono text-[9px] uppercase tracking-wider text-[#8A97B2]"><tr><th class="p-3">Status</th><th class="p-3">Check</th><th class="p-3">Entity</th><th class="p-3">Scope</th><th class="p-3">Finding</th></tr></thead>
-            <tbody class="divide-y divide-[#E9EFF9] text-[11px]">{% for c in validation_run.checks|sort(attribute='status', reverse=True) %}
-            <tr><td class="p-3"><span class="rounded border px-2 py-0.5 font-mono text-[9px] font-bold {% if c.status == 'PASS' %}border-teal-200 bg-teal-50 text-teal-800{% elif c.status == 'FAIL' %}border-rose-200 bg-rose-50 text-rose-800{% else %}border-amber-200 bg-amber-50 text-amber-800{% endif %}">{{ c.status }}</span></td><td class="p-3 font-mono">{{ c.check }}</td><td class="p-3 font-bold text-[#152C6B]">{{ c.entity }}</td><td class="p-3 text-[#5A6A88]">{{ c.file|default('') }}{% if c.field %} {{ c.field }}{% endif %}</td><td class="p-3 text-[#41506B]">{{ c.detail }}{% if c.orphans %} <span class="font-mono text-[10px] text-rose-700">e.g. {{ c.orphans|join(', ') }}</span>{% endif %}
+            <thead><tr><th>Status</th><th>Check</th><th>Entity</th><th>Scope</th><th>Finding</th></tr></thead>
+            <tbody>{% for c in validation_run.checks|sort(attribute='status', reverse=True) %}
+            <tr><td><span class="pill {% if c.status == 'PASS' %}approved{% elif c.status == 'FAIL' %}failed{% else %}review{% endif %}">{{ c.status }}</span></td><td class="font-mono">{{ c.check }}</td><td class="font-bold">{{ c.entity }}</td><td>{{ c.file|default('') }}{% if c.field %} {{ c.field }}{% endif %}</td><td>{{ c.detail }}{% if c.orphans %} <span class="font-mono text-[10px] text-rose-700">e.g. {{ c.orphans|join(', ') }}</span>{% endif %}
               {% if c.status != 'PASS' %}{% set ex = exceptions.get(c.ref) %}
-                {% if ex %}<div class="mt-1 text-[10px]"><span class="rounded border px-1.5 py-0.5 font-mono font-bold {% if ex.status == 'APPROVED' %}border-teal-200 bg-teal-50 text-teal-800{% elif ex.status == 'REJECTED' %}border-rose-200 bg-rose-50 text-rose-800{% else %}border-amber-200 bg-amber-50 text-amber-800{% endif %}">Exception {{ ex.exception_id }} {{ ex.status }}</span> proposed by {{ ex.proposed_by }}: {{ ex.reason }}{% if ex.decided_by %} · decided by {{ ex.decided_by }}{% endif %}</div>
-                  {% if ex.status == 'PROPOSED' and can_decide_exception and ex.proposed_by != current_user_name %}<form action="/api/validation/exceptions/{{ ex.exception_id }}/decision" method="post" class="mt-1 flex flex-wrap gap-1"><input name="comments" placeholder="Comment (required to reject)" aria-label="Decision comment" class="rounded border border-[#C3D2EC] p-1 text-[10px]"><button name="decision" value="APPROVED" class="rounded bg-teal-700 px-2 py-1 text-[10px] font-bold text-white">Approve exception</button><button name="decision" value="REJECTED" class="rounded border border-rose-300 px-2 py-1 text-[10px] font-bold text-rose-700">Reject</button></form>{% endif %}
-                {% elif can_run_validation %}<form action="/api/validation/exceptions" method="post" class="mt-1 flex flex-wrap gap-1"><input type="hidden" name="run_id" value="{{ validation_run.run_id }}"><input type="hidden" name="check_ref" value="{{ c.ref }}"><input name="reason" required placeholder="Reason to accept" aria-label="Reason to accept this finding" class="rounded border border-[#C3D2EC] p-1 text-[10px]"><button class="rounded border border-blue-200 px-2 py-1 text-[10px] font-bold text-blue-700">Propose exception</button></form>{% endif %}
+                {% if ex %}<div class="mt-1 text-[10px]"><span class="pill {% if ex.status == 'APPROVED' %}approved{% elif ex.status == 'REJECTED' %}failed{% else %}review{% endif %}">Exception {{ ex.exception_id }} {{ ex.status }}{% if ex.run_id == '*' %} · every run{% endif %}</span> proposed by {{ ex.proposed_by }}: {{ ex.reason }}{% if ex.decided_by %} · decided by {{ ex.decided_by }}{% endif %}</div>
+                  {% if ex.status == 'PROPOSED' and can_decide_exception and ex.proposed_by != current_user_name %}<form action="/api/validation/exceptions/{{ ex.exception_id }}/decision" method="post" class="mt-1 flex flex-wrap gap-1"><input name="comments" placeholder="Comment (required to reject)" aria-label="Decision comment" class="input"><button name="decision" value="APPROVED" class="btn ok sm">Approve exception</button><button name="decision" value="REJECTED" class="btn g sm">Reject</button></form>{% endif %}
+                {% elif can_run_validation %}<form action="/api/validation/exceptions" method="post" class="mt-1 flex flex-wrap gap-1"><input type="hidden" name="run_id" value="{{ validation_run.run_id }}"><input type="hidden" name="check_ref" value="{{ c.ref }}"><input name="reason" required placeholder="Reason to accept" aria-label="Reason to accept this finding" class="input"><label class="text-[10px] text-[#5A6A88]"><input type="checkbox" name="standing" value="1"> every run of this migration</label><button class="btn g sm">Propose exception</button></form>{% endif %}
               {% endif %}</td></tr>
             {% endfor %}</tbody></table></div>
         {% else %}
         <p class="mt-3 rounded-xl bg-[#F8FAFD] p-4 text-xs text-[#5A6A88]">No validation run recorded for this migration yet.</p>
         {% endif %}
     </section>
-
-    <section id="execution" class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm">
+    {% endif %}
+    {% if view == 'execution' and dp and dp.pkg %}{% include "_data_plane_run.html" %}{% include "_wave_board.html" %}{% endif %}
+    {% if view == 'execution' and not (dp and dp.pkg) %}
+    <section class="card" data-testid="start-pipeline-card">
+        <h3 style="font-size:16px">Start the Data Factory pipeline</h3>
+        <p class="mt-1 max-w-3xl text-xs text-[#5A6A88]">One approval does two things: it maps the raw files to canonical files under <span class="font-mono">stage/</span>, then places a <span class="font-mono">.ready</span> marker in <span class="font-mono">curated/</span>, which starts the pipeline through the factory's blob trigger. It refuses when the ADF package is missing or stale, or mapping validation has not passed. The approver is the signed-in user.</p>
+        {% if can_decide_exception %}<form action="/api/execution/start-pipeline" method="post" class="mt-2"><button class="btn p sm" data-testid="start-pipeline">Approve and start the pipeline</button></form>
+        {% else %}<p class="fh">A Migration Analyst or Platform Admin approves the start.</p>{% endif %}
+    </section>
+    {% endif %}
+    {% if view == 'execution' %}
+    <section id="execution" class="card" data-testid="run-monitor">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
-                <h2 class="text-sm font-bold text-[#152C6B]">Execution <span class="font-mono text-[10px] font-normal text-amber-800">SIMULATED data plane</span></h2>
-                <p class="mt-1 max-w-3xl text-xs text-[#5A6A88]">Runs the latest deployment package against canonical rows in memory and records telemetry: counts, duration, and the mapping or rule behind each problem. Nothing is sent to Azure or loaded anywhere, and no record values are stored. Replace with the real ADF trigger when that integration is in scope.</p>
+                <h3 style="font-size:16px">Pipeline run <span class="font-mono text-[10px] font-normal text-sky-800" data-testid="manual-run-tag">{{ 'RUN LOG' if dp and dp.pkg else 'MANUAL RUN IN ADF' }}</span></h3>
+                <p class="mt-1 max-w-3xl text-xs text-[#5A6A88]">For now the pipeline is started by hand in Data Factory (Debug or Trigger now). The platform never signs in to Data Factory: it reads the pipeline's own run log, <span class="font-mono">xodus_run_log</span>, every 30 seconds, and tells you whether the run is running, succeeded or failed.</p>
             </div>
-            {% if can_run_validation %}
-            {% if has_package %}<form action="/api/execution/run" method="post" class="flex items-center gap-3"><label class="flex items-center gap-1 text-[11px] text-[#41506B]"><input type="checkbox" name="outage"> Simulate an infrastructure outage</label><button class="rounded-xl bg-[#2563EB] px-4 py-2.5 text-xs font-bold text-white">Run simulated execution</button></form>
-            {% else %}<span class="text-[10px] text-[#5A6A88]">Generate a deployment package on Target system &amp; mapping first.</span>{% endif %}
-            {% else %}<span class="text-[10px] text-[#5A6A88]">Validation Specialist or Platform Admin runs executions.</span>{% endif %}
+            <div class="flex items-center gap-2"><span id="rm-status" class="pill review" data-testid="rm-status">Checking…</span><button type="button" id="rm-now" class="btn g sm">Check now</button></div>
         </div>
-        <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50/50 p-4" data-testid="adf-sim">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div class="text-xs text-[#41506B]"><b class="text-[#152C6B]">Simulated Azure Data Factory</b> <span class="font-mono text-[10px] text-amber-800">SIMULATED, no Azure call</span><br>Deploys the latest <b>stored</b> ADF package into a fictitious factory (broken references, clear-text secrets and non-simulated packages are rejected), then triggers its pipeline on the simulated data plane. A real ADF client would replace this step.</div>
-                {% if can_run_validation and adf_status %}<div class="flex gap-2">
-                    <form action="/api/adf/simulated-deploy" method="post"><button class="rounded-xl border border-amber-400 bg-white px-3 py-2 text-xs font-bold text-amber-900" data-testid="adf-deploy">Deploy stored package {{ adf_status.latest.artifact_id }} v{{ adf_status.latest.artifact_version }}</button></form>
-                    <form action="/api/adf/simulated-trigger" method="post"><button class="rounded-xl bg-[#2563EB] px-3 py-2 text-xs font-bold text-white disabled:opacity-40" data-testid="adf-trigger" {% if adf_trigger_blocker %}disabled title="{{ adf_trigger_blocker }}"{% endif %}>Trigger pipeline (simulated)</button></form>
-                </div>{% elif not adf_status %}<span class="text-[10px] text-[#5A6A88]">Save an ADF package on Target system &amp; mapping first.</span>{% endif %}
-            </div>
-            {% if adf_deployment %}<div class="mt-3 text-[11px] text-[#41506B]" data-testid="adf-deployment">
-                <span class="font-mono font-bold">{{ adf_deployment.deployment_id }}</span> &middot; package {{ adf_deployment.artifact_id }} v{{ adf_deployment.artifact_version }} &middot; factory <span class="font-mono">{{ adf_deployment.factory_name }}</span> &middot; <b>{{ adf_deployment.status }}</b> by {{ adf_deployment.deployed_by }} &middot; {{ adf_deployment.deployed_utc }}
-                <div class="mt-1">{% for kind in ['LinkedService','Dataset','DataFlow','Pipeline'] %}{{ kind }}: {{ adf_deployment.resources|selectattr('kind','equalto',kind)|list|length }}{% if not loop.last %} &middot; {% endif %}{% endfor %}</div>
-                {% if adf_deployment.errors %}<ul class="mt-1 list-disc pl-5 text-rose-800">{% for e in adf_deployment.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
-                {% if adf_deployment.last_adf_run_id %}<div class="mt-1">Last trigger: <span class="font-mono">{{ adf_deployment.last_adf_run_id }}</span> by {{ adf_deployment.last_triggered_by }} &middot; {{ adf_deployment.last_triggered_utc }}</div>{% endif %}
-                {% if adf_trigger_blocker %}<div class="mt-1 text-amber-900">Trigger unavailable: {{ adf_trigger_blocker }}</div>{% endif %}
-            </div>{% endif %}
-        </div>
-        {% for r in exec_runs %}{% set t = r.telemetry %}
-        <article class="mt-4 rounded-xl border border-[#D9E3F5] p-4">
-            <div class="flex flex-wrap items-center gap-2 text-[11px]">
-                <span class="font-mono font-bold text-[#152C6B]">{{ r.run_id }}</span>
-                <span class="rounded-full border px-2 py-0.5 font-mono text-[9px] font-bold {% if r.status == 'SUCCEEDED' %}border-teal-200 bg-teal-50 text-teal-800{% elif r.status == 'FAILED' %}border-rose-200 bg-rose-50 text-rose-800{% else %}border-amber-200 bg-amber-50 text-amber-800{% endif %}">{{ r.status }}</span>
-                <span class="rounded border border-amber-200 bg-amber-50 px-1.5 font-mono text-[9px] text-amber-800">{{ r.mode }}</span>
-                <span class="text-[#5A6A88]">package v{{ r.package_version }} · {{ r.triggered_by }} · {{ r.started_utc[:19] }} · {{ r.duration_ms }} ms{% if r.retry_of %} · retry of {{ r.retry_of }}{% endif %}</span>
-            </div>
-            {% if t.error %}<p class="mt-2 text-xs text-rose-800">{{ t.error }}</p>
-              {% if can_run_validation and r.status == 'FAILED' and t.retryable %}<form action="/api/execution/run" method="post" class="mt-2"><input type="hidden" name="retry_of" value="{{ r.run_id }}"><button class="rounded-lg border border-blue-200 px-3 py-1.5 text-[11px] font-bold text-blue-700">Retry run</button></form>{% endif %}
-            {% else %}
-            <p class="mt-2 text-xs text-[#41506B]">{{ t.totals.read }} read · {{ t.totals.loaded }} loaded · {{ t.totals.skipped }} skipped · {{ t.totals.failed }} failed (counted per target table)</p>
-            {% set empty_entities = t.entities.values()|selectattr('source_rows','equalto',0)|list %}{% if empty_entities %}<p class="mt-1 text-xs text-amber-800">{{ empty_entities|length }} entity group(s) had no source rows: their mappings are in the package but nothing was exercised. Approve and map the source files for those entities first.</p>{% endif %}
-            <div class="mt-2 overflow-x-auto"><table class="w-full text-left text-xs"><thead class="font-mono text-[9px] uppercase text-[#8A97B2]"><tr><th class="p-1">Entity</th><th class="p-1">Table</th><th class="p-1">Read</th><th class="p-1">Loaded</th><th class="p-1">Skipped</th><th class="p-1">Failed</th><th class="p-1">Reconciled</th></tr></thead><tbody>
-              {% for ename, e in t.entities.items() %}{% for tname, c in e.tables.items() %}<tr class="border-t border-[#EEF2FA]"><td class="p-1">{{ ename }}</td><td class="p-1 font-mono">{{ tname }}</td><td class="p-1">{{ c.read }}</td><td class="p-1">{{ c.loaded }}</td><td class="p-1">{{ c.skipped }}</td><td class="p-1">{{ c.failed }}</td><td class="p-1">{% if c.read == 0 %}<span class="text-amber-800">no source rows</span>{% else %}{{ 'yes' if c.balanced else 'NO' }}{% endif %}</td></tr>{% endfor %}{% endfor %}</tbody></table></div>
-            {% if t.failures %}<h3 class="mt-3 text-xs font-bold text-rose-800">Problems linked to mappings and rules</h3>
-            <ul class="mt-1 space-y-1 text-xs">{% for f in t.failures %}{% set rv = r.reviews.get(loop.index0) %}<li>{{ f.rows }} row(s) · {{ f.entity }}.{{ f.table }}.{{ f.column }} · {{ f.reason }} · {% if f.rule.startswith('RULE:') %}<a href="/transformation-rules" class="font-mono text-blue-700">{{ f.rule }}</a>{% else %}<a href="/target-mapping" class="font-mono text-blue-700">{{ f.rule }}</a>{% endif %}
-              {% if rv %}<span class="ml-1 rounded border px-1.5 font-mono text-[9px] font-bold {% if rv.status == 'RESOLVED' %}border-teal-200 bg-teal-50 text-teal-800{% else %}border-amber-200 bg-amber-50 text-amber-800{% endif %}">{{ rv.status }}</span> <span class="text-[#5A6A88]">{{ rv.reviewer }} · {{ rv.reason }}</span>{% endif %}
-              {% if can_review_failures and not (rv and rv.status == 'RESOLVED') %}<form action="/api/execution/runs/{{ r.run_id }}/failures/{{ loop.index0 }}/review" method="post" class="mt-1 flex flex-wrap gap-1"><input name="reason" required placeholder="Reason" aria-label="Reason" class="rounded border border-[#C3D2EC] p-1 text-[11px]"><button name="decision" value="ACKNOWLEDGED" class="rounded border border-amber-200 px-2 py-1 text-[11px] font-bold text-amber-800">Acknowledge</button><button name="decision" value="RESOLVED" class="rounded border border-teal-200 px-2 py-1 text-[11px] font-bold text-teal-800">Mark resolved</button></form>{% endif %}</li>{% endfor %}</ul>{% endif %}
-            {% if t.post_checks %}<h3 class="mt-3 text-xs font-bold text-[#152C6B]">Post-execution validation scenarios</h3>
-            <ul class="mt-1 space-y-1 text-xs">{% for c in t.post_checks %}<li><span class="rounded border px-1.5 font-mono text-[9px] font-bold {% if c.status == 'PASS' %}border-teal-200 bg-teal-50 text-teal-800{% elif c.status == 'FAIL' %}border-rose-200 bg-rose-50 text-rose-800{% else %}border-amber-200 bg-amber-50 text-amber-800{% endif %}">{{ c.status }}</span> {{ c.scenario_id }} · {{ c.entity }} · {{ c.description }}: {{ c.detail }}</li>{% endfor %}</ul>{% endif %}
-            {% endif %}
-        </article>
-        {% else %}<p class="mt-3 text-xs text-[#5A6A88]">No executions yet.</p>{% endfor %}
+        <p id="rm-meta" class="mt-2 text-[11px] text-[#5A6A88]"></p>
+        <div id="rm-error" class="mt-2 hidden rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800" role="alert"></div>
+        <table id="rm-steps" class="mt-3 hidden w-full text-left text-xs"><thead><tr><th class="border-b border-[#D9E3F5] p-2 font-mono text-[9px] uppercase text-[#8A97B2]">Step</th><th class="border-b border-[#D9E3F5] p-2 font-mono text-[9px] uppercase text-[#8A97B2]">Status</th><th class="border-b border-[#D9E3F5] p-2 font-mono text-[9px] uppercase text-[#8A97B2]">Rows read</th><th class="border-b border-[#D9E3F5] p-2 font-mono text-[9px] uppercase text-[#8A97B2]">Rows written</th><th class="border-b border-[#D9E3F5] p-2 font-mono text-[9px] uppercase text-[#8A97B2]">At (UTC)</th></tr></thead><tbody></tbody></table>
+        <div id="rm-fail" class="mt-3 hidden space-y-3"></div>
+        <div id="rm-ok" class="mt-3 hidden rounded-xl border border-teal-200 bg-teal-50 p-3 text-xs text-teal-900">The run succeeded. Every copy and the merge into the target completed. <a href="/validation-rules" class="btn p sm ml-2" data-testid="to-target-validation">Continue to 10 Target validation →</a></div>
     </section>
-
-    <section id="validation-scenarios" class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm">
-        <h2 class="text-sm font-bold text-[#152C6B]">Validation scenarios</h2>
-        <p class="mt-1 text-xs text-[#5A6A88]">Additional checks defined by the Validation Specialist. They run on canonical-shaped rows with the next validation run. Post-execution scenarios are recorded but shown as not evaluated until data-plane results exist. Findings can be accepted only through an exception that a Migration Analyst or Platform Admin approves (never the proposer).</p>
-        {% if scenarios %}<div class="mt-3 overflow-x-auto"><table class="w-full text-left text-xs"><thead class="font-mono text-[9px] uppercase text-[#8A97B2]"><tr><th class="p-1">Id</th><th class="p-1">Entity</th><th class="p-1">Check</th><th class="p-1">Field</th><th class="p-1">Stage</th><th class="p-1">Why</th><th class="p-1">Status</th><th class="p-1"></th></tr></thead><tbody>
-        {% for s in scenarios %}<tr class="border-t border-[#EEF2FA]"><td class="p-1 font-mono">{{ s.scenario_id }}</td><td class="p-1">{{ s.entity_name }}</td><td class="p-1 font-mono">{{ s.check_type }}</td><td class="p-1 font-mono">{{ s.field_name or '' }}</td><td class="p-1">{{ s.stage }}</td><td class="p-1">{{ s.description }}</td><td class="p-1">{{ s.status }}</td>
-          <td class="p-1">{% if can_run_validation and s.status == 'DRAFT' %}<form action="/api/validation/scenarios/{{ s.scenario_id }}/adopt" method="post" class="inline"><button class="rounded border border-teal-200 px-2 py-1 text-[10px] font-bold text-teal-800">Adopt</button></form> {% endif %}{% if can_run_validation and s.status in ('ACTIVE', 'DRAFT') %}<form action="/api/validation/scenarios/{{ s.scenario_id }}/retire" method="post" class="inline"><button class="rounded border border-[#C3D2EC] px-2 py-1 text-[10px] font-bold text-[#41506B]">{{ 'Dismiss' if s.status == 'DRAFT' else 'Retire' }}</button></form>{% endif %}</td></tr>{% endfor %}
+    <script>
+    (function () {
+      var timer = null, busy = false;
+      function el(id) { return document.getElementById(id); }
+      function pill(s) { return s === 'SUCCEEDED' ? 'approved' : (s === 'FAILED' || s === 'STALLED' || s === 'UNREADABLE' ? 'failed' : 'review'); }
+      function cell(tr, text, cls) { var c = tr.insertCell(); c.className = 'border-b border-[#EEF2FA] p-2 ' + (cls || ''); c.textContent = text === null || text === undefined ? '' : text; return c; }
+      function render(d) {
+        var st = el('rm-status'); var label = {NO_RUN: 'No run yet', RUNNING: 'Running', SUCCEEDED: 'Succeeded', FAILED: 'Failed', STALLED: 'Stalled', UNREADABLE: 'Cannot read log'}[d.status] || d.status;
+        st.textContent = label; st.className = 'pill ' + pill(d.status);
+        el('rm-meta').textContent = d.status === 'NO_RUN' ? 'No run in the log yet. Start the pipeline in Data Factory; this page checks again every 30 seconds.'
+          : (d.run_id ? 'Run ' + d.run_id + (d.trigger_file ? ' · file ' + d.trigger_file : '') + ' · started ' + (d.started_utc || '') + (d.finished_utc ? ' · finished ' + d.finished_utc : '') : '');
+        var err = el('rm-error'); err.classList.toggle('hidden', !d.error); err.textContent = d.error || '';
+        var tb = el('rm-steps'); var body = tb.querySelector('tbody'); body.textContent = '';
+        (d.steps || []).forEach(function (s) { var tr = body.insertRow(); cell(tr, s.step, 'font-mono'); var c = cell(tr, s.status); c.className += ' font-bold ' + (s.status === 'FAILED' ? 'text-rose-700' : (s.status === 'SUCCEEDED' ? 'text-teal-700' : '')); cell(tr, s.rows_read); cell(tr, s.rows_written); cell(tr, s.at, 'font-mono'); });
+        tb.classList.toggle('hidden', !(d.steps || []).length);
+        var f = el('rm-fail'); f.textContent = '';
+        (d.failures || []).forEach(function (x) {
+          var b = document.createElement('div'); b.className = 'rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900'; b.setAttribute('data-testid', 'rm-failure');
+          var h = document.createElement('b'); h.textContent = x.step + ': ' + x.cause; b.appendChild(h);
+          var r = document.createElement('p'); r.className = 'mt-1'; r.textContent = 'Recommended fix: ' + x.recommendation; b.appendChild(r);
+          var m = document.createElement('pre'); m.className = 'mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-white p-2 font-mono text-[10px]'; m.textContent = x.message; b.appendChild(m);
+          if (x.action === 'rewrite_stage' && el('rm-actions')) { var a = el('rm-actions').cloneNode(true); a.classList.remove('hidden'); a.removeAttribute('id'); b.appendChild(a); }
+          if (el('rm-rfi')) {
+            var q = el('rm-rfi').cloneNode(true); q.classList.remove('hidden'); q.removeAttribute('id'); q.querySelector('[name=step]').value = x.step;
+            var guess = (x.step || '').replace(/^Copy_/, ''); var sel = q.querySelector('[name=entity]');
+            Array.prototype.forEach.call(sel.options, function (o) { if (o.value === guess) { sel.value = guess; } });
+            b.appendChild(q);
+          }
+          f.appendChild(b);
+        });
+        f.classList.toggle('hidden', !(d.failures || []).length);
+        el('rm-ok').classList.toggle('hidden', d.status !== 'SUCCEEDED');
+        if (d.status === 'SUCCEEDED' || d.status === 'FAILED' || d.status === 'STALLED') { clearInterval(timer); timer = null; }
+        else if (!timer) { timer = setInterval(check, 30000); }
+      }
+      function check() {
+        if (busy) return; busy = true;
+        fetch('/api/execution/run-status', {headers: {'Accept': 'application/json'}}).then(function (r) { return r.json(); }).then(render)
+          .catch(function () { render({status: 'UNREADABLE', error: 'The platform could not be reached.'}); }).then(function () { busy = false; });
+      }
+      el('rm-now').addEventListener('click', function () { if (!timer) { timer = setInterval(check, 30000); } check(); });
+      check();
+    })();
+    </script>
+    {% if can_raise_run_request and in_scope_entities %}<form id="rm-rfi" class="hidden mt-2 flex flex-wrap items-center gap-2" action="/api/execution/raise-request" method="post" data-testid="rm-rfi">
+      <input type="hidden" name="step" value=""><select name="entity" class="input" aria-label="Entity the request is about">{% for e in in_scope_entities %}<option value="{{ e }}">{{ e }}</option>{% endfor %}</select>
+      <input name="note" maxlength="500" placeholder="Note for the source firm or vendor (optional)" aria-label="Note for the information request" class="input" style="min-width:260px">
+      <button class="btn g sm">Raise information request</button></form>{% endif %}
+    {% if not (dp and dp.pkg) %}<form id="rm-actions" class="hidden mt-2" action="/api/target-mapping/stage-canonical" method="post"><input type="hidden" name="return_to" value="execution"><button class="btn p sm" data-testid="rm-rewrite">Rewrite canonical files to stage/</button> <span class="text-[11px] text-[#41506B]">Then run the pipeline again in Data Factory.</span></form>{% endif %}
+    {% endif %}
+    {% if view == 'rules' %}{% include "_stage10_tabs.html" %}{% endif %}
+    {% if view == 'rules' and part != 'live' %}
+    {% if dp and dp.pkg %}{% include "_wave_board.html" %}{% endif %}
+    {% include "_validation_rules.html" %}
+    <section id="target-validation" class="card" data-testid="target-validation">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h3 style="font-size:16px">Predefined checks on the loaded target <span class="font-mono text-[10px] font-normal text-sky-800">READ-ONLY · COUNTS ONLY</span></h3>
+                <p class="mt-1 max-w-3xl text-xs text-[#5A6A88]">Run after the pipeline succeeds. Each check is one count query against the real database, built from the approved mappings: staging row counts match what the platform wrote, every staging key reached the target, target keys are unique, required columns are filled, no account or client points at a missing household, and the latest pipeline run succeeded. No values are read back or shown, and nothing is changed.</p>
+            </div>
+            {% if can_run_validation %}<form action="/api/target-validation/run" method="post"><button class="btn p sm" data-testid="run-target-validation">Run target validation</button></form>
+            {% else %}<span class="text-[10px] text-[#5A6A88]">A Validation Specialist runs it.</span>{% endif %}
+        </div>
+        {% if tval %}
+        <p class="mt-3 text-xs text-[#41506B]">Run <span class="font-mono">{{ tval.run_id }}</span> by {{ tval.executed_by }} · {{ tval.executed_utc[:19] }} · result <span class="pill {% if tval.effective_status == 'PASS' %}approved{% elif tval.effective_status == 'FAIL' %}failed{% else %}review{% endif %}" data-testid="tval-status">{{ tval.effective_status }}</span>
+          <span class="text-[#5A6A88]">({{ tval.summary.PASS }} passed · {{ tval.summary.FAIL }} failed · {{ tval.summary.WARN + tval.summary.NOT_EVALUATED }} to review)</span>
+          {% if tval.checks|selectattr('row_keys')|list %} · <a href="/api/target-validation/{{ tval.run_id }}/row-keys.csv" class="text-blue-700" data-testid="row-keys-csv">Download failing row keys (.csv)</a>{% endif %}</p>
+        <table class="mt-2 w-full text-left text-xs">
+            <thead><tr>{% for h in ['Check', 'Entity', 'Table', 'Field', 'Status', 'Finding', 'Exception'] %}<th class="border-b border-[#D9E3F5] p-2 font-mono text-[9px] uppercase text-[#8A97B2]">{{ h }}</th>{% endfor %}</tr></thead>
+            <tbody>
+            {% for c in tval.checks %}{% set ex = tval_exceptions.get(c.ref) %}
+            <tr data-testid="tval-row">
+                <td class="border-b border-[#EEF2FA] p-2 font-mono">{{ c.check }}</td><td class="border-b border-[#EEF2FA] p-2">{{ c.entity }}</td>
+                <td class="border-b border-[#EEF2FA] p-2 font-mono">{{ c.table }}</td><td class="border-b border-[#EEF2FA] p-2 font-mono">{{ c.field }}</td>
+                <td class="border-b border-[#EEF2FA] p-2"><span class="pill {% if c.status == 'PASS' %}approved{% elif c.status == 'FAIL' %}failed{% else %}review{% endif %}">{{ c.status }}</span></td>
+                <td class="border-b border-[#EEF2FA] p-2">{{ c.detail }}{% if c.row_keys %}<details class="mt-1" data-testid="row-keys"><summary class="cursor-pointer text-[11px]">{{ c.row_keys|length }} failing row key(s)</summary><div class="font-mono text-[10px]">{{ c.row_keys|join(', ') }}</div></details>{% endif %}</td>
+                <td class="border-b border-[#EEF2FA] p-2">
+                {% if c.status != 'PASS' %}
+                  {% if ex %}<span class="pill {% if ex.status == 'APPROVED' %}approved{% elif ex.status == 'REJECTED' %}failed{% else %}review{% endif %}">{{ ex.status }}</span> <span class="text-[10px] text-[#5A6A88]">{{ ex.proposed_by }}: {{ ex.reason }}</span>
+                    {% if ex.status == 'PROPOSED' and can_decide_exception and ex.proposed_by != current_user_name %}
+                    <form action="/api/target-validation/exceptions/{{ ex.exception_id }}/decision" method="post" class="mt-1 flex gap-1"><input name="comments" placeholder="Comment (required to reject)" aria-label="Comment" class="input"><button name="decision" value="APPROVED" class="btn ok sm">Accept</button><button name="decision" value="REJECTED" class="btn g sm">Reject</button></form>
+                    {% elif ex.status == 'PROPOSED' %}<div class="text-[10px] text-[#5A6A88]">Waiting for a different approver.</div>{% endif %}
+                  {% elif can_run_validation %}
+                    <form action="/api/target-validation/exceptions" method="post" class="flex gap-1"><input type="hidden" name="run_id" value="{{ tval.run_id }}"><input type="hidden" name="check_ref" value="{{ c.ref }}"><input name="reason" required placeholder="Reason to accept" aria-label="Reason" class="input"><label class="text-[10px] text-[#5A6A88]"><input type="checkbox" name="standing" value="1"> every run</label><button class="btn g sm">Propose exception</button></form>
+                  {% endif %}
+                {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% if tval.signoff %}<p class="mt-3 text-xs" data-testid="tval-signed-off"><span class="pill approved">SIGNED OFF</span> by {{ tval.signoff.signed_by }} · {{ tval.signoff.signed_utc[:19] }} — {{ tval.signoff.comment }}</p>
+        {% elif tval.effective_status == 'PASS' and can_run_validation %}<form action="/api/target-validation/signoff" method="post" class="mt-3 flex flex-wrap gap-2" data-testid="tval-signoff-form"><input type="hidden" name="run_id" value="{{ tval.run_id }}"><input name="comment" required placeholder="Sign-off comment" aria-label="Sign-off comment" class="input" style="min-width:280px"><button class="btn p sm">Sign off this run</button></form>
+        {% else %}<p class="mt-3 text-xs text-[#5A6A88]">Not signed off yet. A Validation Specialist signs off once the run passes (failures accepted through an approved exception count as passed).</p>{% endif %}
+        {% else %}<p class="mt-3 text-xs text-[#5A6A88]">Not run yet for this migration.</p>{% endif %}
+    </section>
+    {% endif %}
+    {% if view == 'rules' and part == 'live' %}{% if dp and dp.pkg %}{% include "_data_plane_promote.html" %}{% else %}<section class="card" id="promotion"><h3 style="font-size:16px">Live promotion and validation</h3><p class="fh">Generate and run the pipeline package first (stages 07 to 09); the promotion and the live validation start from a signed-off batch.</p></section>{% endif %}{% endif %}
+    {% if view == 'rules' and part != 'live' %}
+    <section id="validation-scenarios" class="card">
+        <h3 style="font-size:16px">Validation scenarios</h3>
+        <p class="mt-1 text-xs text-[#5A6A88]">Additional checks defined by the Validation Specialist. They run on canonical-shaped rows with the next validation run. Post-execution scenarios are recorded but shown as not evaluated until data-plane results exist. Findings can be accepted only through an exception that a Migration Analyst approves (never the proposer).</p>
+        {% if scenarios %}<div class="mt-3 overflow-x-auto"><table class="w-full text-left text-xs"><thead><tr><th>Id</th><th>Entity</th><th>Check</th><th>Field</th><th>Stage</th><th>Why</th><th>Status</th><th></th></tr></thead><tbody>
+        {% for s in scenarios %}<tr><td class="font-mono">{{ s.scenario_id }}</td><td>{{ s.entity_name }}</td><td class="font-mono">{{ s.check_type }}</td><td class="font-mono">{{ s.field_name or '' }}</td><td>{{ s.stage }}</td><td>{{ s.description }}</td><td>{{ s.status }}</td>
+          <td>{% if can_run_validation and s.status == 'DRAFT' %}<form action="/api/validation/scenarios/{{ s.scenario_id }}/adopt" method="post" class="inline"><button class="btn g sm">Adopt</button></form> {% endif %}{% if can_run_validation and s.status in ('ACTIVE', 'DRAFT') %}<form action="/api/validation/scenarios/{{ s.scenario_id }}/retire" method="post" class="inline"><button class="btn g sm">{{ 'Dismiss' if s.status == 'DRAFT' else 'Retire' }}</button></form>{% endif %}</td></tr>{% endfor %}
         </tbody></table></div>{% else %}<p class="mt-3 text-xs text-[#5A6A88]">No custom scenarios yet.</p>{% endif %}
         {% if can_run_validation %}
-        <form action="/api/validation/scenarios/suggest" method="post" class="mt-3"><button class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700">Suggest default scenarios from the target contract</button> <span class="text-[11px] text-[#5A6A88]">Required target fields and entity keys; added as drafts until you adopt them.</span></form>
-        <form action="/api/validation/scenarios" method="post" class="mt-4 grid grid-cols-1 gap-2 md:grid-cols-4">
-          <label class="text-[11px] font-bold text-[#41506B]">Entity<select name="entity_name" class="mt-1 w-full rounded border border-[#C3D2EC] bg-white p-2 font-normal"><option>Account</option><option>Client</option><option>Household</option></select></label>
-          <label class="text-[11px] font-bold text-[#41506B]">Check<select name="check_type" class="mt-1 w-full rounded border border-[#C3D2EC] bg-white p-2 font-normal">{% for k, v in check_types.items() %}<option value="{{ k }}">{{ k }} - {{ v }}</option>{% endfor %}</select></label>
-          <label class="text-[11px] font-bold text-[#41506B]">Canonical field<input name="field_name" placeholder="e.g. ACCT_NUM" class="mt-1 w-full rounded border border-[#C3D2EC] p-2 font-mono font-normal"></label>
-          <label class="text-[11px] font-bold text-[#41506B]">Stage<select name="stage" class="mt-1 w-full rounded border border-[#C3D2EC] bg-white p-2 font-normal"><option value="PRE">PRE (before execution)</option><option value="POST">POST (needs data-plane results)</option></select></label>
-          <label class="text-[11px] font-bold text-[#41506B] md:col-span-2">Business reason (required)<input name="description" required class="mt-1 w-full rounded border border-[#C3D2EC] p-2 font-normal"></label>
-          <label class="text-[11px] font-bold text-[#41506B]">Allowed values (comma list)<input name="values" class="mt-1 w-full rounded border border-[#C3D2EC] p-2 font-normal"></label>
-          <label class="text-[11px] font-bold text-[#41506B]">Date formats (comma list)<input name="formats" placeholder="MM/DD/YYYY, YYYYMMDD" class="mt-1 w-full rounded border border-[#C3D2EC] p-2 font-normal"></label>
-          <label class="text-[11px] font-bold text-[#41506B]">Min<input name="min_value" class="mt-1 w-full rounded border border-[#C3D2EC] p-2 font-normal"></label>
-          <label class="text-[11px] font-bold text-[#41506B]">Max / max length<input name="max_value" class="mt-1 w-full rounded border border-[#C3D2EC] p-2 font-normal"></label>
-          <div class="flex items-end"><button type="submit" class="rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-bold text-white">Save scenario</button></div>
+        <form action="/api/validation/scenarios/suggest" method="post" class="mt-3"><button class="btn g sm">Suggest default scenarios from the target contract</button> <span class="text-[11px] text-[#5A6A88]">Required target fields and entity keys; added as drafts until you adopt them.</span></form>
+        <form action="/api/validation/scenarios" method="post" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:0 12px;margin-top:16px">
+          <label class="field fl">Entity<select name="entity_name" class="input w-full"><option>Account</option><option>Client</option><option>Household</option></select></label>
+          <label class="field fl">Check<select name="check_type" class="input w-full">{% for k, v in check_types.items() %}<option value="{{ k }}">{{ k }} - {{ v }}</option>{% endfor %}</select></label>
+          <label class="field fl">Canonical field<input name="field_name" placeholder="e.g. ACCT_NUM" class="input w-full font-mono"></label>
+          <label class="field fl">Stage<select name="stage" class="input w-full"><option value="PRE">PRE (before execution)</option><option value="POST">POST (needs data-plane results)</option></select></label>
+          <label class="field fl" style="grid-column:span 2">Business reason (required)<input name="description" required class="input w-full"></label>
+          <label class="field fl">Allowed values (comma list)<input name="values" class="input w-full"></label>
+          <label class="field fl">Date formats (comma list)<input name="formats" placeholder="MM/DD/YYYY, YYYYMMDD" class="input w-full"></label>
+          <label class="field fl">Min<input name="min_value" class="input w-full"></label>
+          <label class="field fl">Max / max length<input name="max_value" class="input w-full"></label>
+          <div style="display:flex;align-items:flex-end;margin-bottom:12px"><button type="submit" class="btn p sm">Save scenario</button></div>
         </form>
         {% endif %}
     </section>
-
-    <section class="rounded-2xl border border-[#D9E3F5] bg-white p-5 shadow-sm">
-        <div class="flex items-center justify-between gap-3 border-b border-[#E9EFF9] pb-3">
+    <section class="card">
+        <div style="display:flex;gap:12px;align-items:center;justify-content:space-between;padding-bottom:12px">
             <div>
-                <h2 class="text-sm font-bold text-[#152C6B]">What is checked</h2>
-                <p class="mt-1 text-[10px] text-[#5A6A88]">Checks to review during the current pilot; results must come from an executed profile or mapping run.</p>
+                <h3 style="font-size:16px">What is checked</h3>
+                <p class="mt-1 text-[10px] text-[#5A6A88]">Checks to review; results must come from an executed profile or mapping run.</p>
             </div>
-            <a href="/entity-sample-files" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[10px] font-bold text-blue-700">Open source profiles →</a>
+            <a href="/discovery" class="btn g sm">Open source profiles →</a>
         </div>
         <div class="mt-3 overflow-x-auto">
             <table class="w-full min-w-[520px] text-left">
-                <thead class="border-b border-[#E9EFF9] bg-[#F8FAFD] font-mono text-[9px] uppercase tracking-wider text-[#8A97B2]">
-                    <tr><th class="p-3">Check</th><th class="p-3">Expected evidence</th><th class="p-3">Failure handling</th></tr>
+                <thead>
+                    <tr><th>Check</th><th>Expected evidence</th><th>Failure handling</th></tr>
                 </thead>
-                <tbody class="divide-y divide-[#E9EFF9] text-[11px]">
-                    <tr><td class="p-3 font-bold text-[#1C2A4A]">Required canonical fields</td><td class="p-3 text-[#5A6A88]">Required fields have approved source mappings or documented rule-based derivations.</td><td class="p-3 text-[#5A6A88]">Flag missing mapping; keep output unapproved.</td></tr>
-                    <tr><td class="p-3 font-bold text-[#1C2A4A]">Key integrity</td><td class="p-3 text-[#5A6A88]">Candidate/business keys are present and duplicates are reported.</td><td class="p-3 text-[#5A6A88]">Record validation exception for review.</td></tr>
-                    <tr><td class="p-3 font-bold text-[#1C2A4A]">Relationship integrity</td><td class="p-3 text-[#5A6A88]">Only relationships defined in the canonical contract are checked.</td><td class="p-3 text-[#5A6A88]">Flag unresolved or orphan references; do not infer joins.</td></tr>
-                    <tr><td class="p-3 font-bold text-[#1C2A4A]">Lineage & approval</td><td class="p-3 text-[#5A6A88]">Each mapping has source-field evidence and review status.</td><td class="p-3 text-[#5A6A88]">Return to mapping review and retain audit history.</td></tr>
+                <tbody>
+                    <tr><td class="font-bold">Required canonical fields</td><td>Required fields have approved source mappings or documented rule-based derivations.</td><td>Flag missing mapping; keep output unapproved.</td></tr>
+                    <tr><td class="font-bold">Key integrity</td><td>Candidate/business keys are present and duplicates are reported.</td><td>Record validation exception for review.</td></tr>
+                    <tr><td class="font-bold">Relationship integrity</td><td>Only relationships defined in the canonical contract are checked.</td><td>Flag unresolved or orphan references; do not infer joins.</td></tr>
+                    <tr><td class="font-bold">Lineage & approval</td><td>Each mapping has source-field evidence and review status.</td><td>Return to mapping review and retain audit history.</td></tr>
                 </tbody>
             </table>
         </div>
-        <div class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[10px] leading-5 text-amber-900">
-            <b>Not part of P0:</b> target load verification, target-side AUM drift gates and wave/cohort assignment. These should not be represented as passed until the corresponding future execution path exists.
-        </div>
     </section>
+    {% endif %}
 </div>
 {% endblock %}

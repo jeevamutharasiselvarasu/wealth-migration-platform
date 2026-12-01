@@ -26,7 +26,7 @@ NUMBER_STRIP_ALLOWED = set("$,£€ %")
 MAX_MAP_ENTRIES = 500
 
 RULE_TYPES: Dict[str, Dict[str, str]] = {
-    "VALUE_MAP": {"label": "Value map (lookup)", "help": "Map coded source values to canonical values. Unlisted values pass through unchanged and are reported.",
+    "VALUE_MAP": {"label": "Value map (lookup)", "help": "Map coded source values to canonical values. Unlisted values pass through unchanged and are reported; set strict to true to fail the record instead (blank and unlisted values yield no value).",
                   "example": '{"map": {"SCH": "SCHWAB"}, "case_insensitive": true}'},
     "DATE_FORMAT": {"label": "Date to ISO", "help": "Parse one or more declared source date formats to YYYY-MM-DD.",
                     "example": '{"input_formats": ["MM/DD/YYYY", "YYYYMMDD"]}'},
@@ -38,6 +38,12 @@ RULE_TYPES: Dict[str, Dict[str, str]] = {
                    "example": '{"delimiter": " ", "index": 0}'},
     "DEFAULT_IF_BLANK": {"label": "Default if blank", "help": "Use a documented default only when the source value is empty.",
                          "example": '{"default": "UNKNOWN"}'},
+    "IF_BLANK": {"label": "Blank test", "help": "Return one value when the source is blank and another when it is filled (for example Open when ClosedDate is blank, otherwise Closed).",
+                 "example": '{"when_blank": "Open", "when_filled": "Closed"}'},
+    "LOOKUP": {"label": "Lookup from another file", "help": "Use the mapped value as a key and return a column from the matching row of another source file (a confirmed relationship, for example Households.AdvisorId to Advisors.Id). No match is reported.",
+               "example": '{"parent_file": "advisors.csv", "parent_key": "Id", "return_column": "Name"}'},
+    "COPY": {"label": "Copy as is", "help": "Use the source value unchanged. Its use is the condition it carries (for example only the row where Rank is 1).",
+             "example": '{"condition": {"field": "Rank", "op": "=", "value": "1"}}'},
     "IF_EQUALS": {"label": "Conditional replace", "help": "Replace a value when it equals a given value; otherwise keep it (or use the else value).",
                   "example": '{"when_equals": "N/A", "then": "", "else": null}'},
 }
@@ -72,12 +78,63 @@ def _text(value: Any) -> str:
     return "" if value is None else str(value)
 
 
+CONDITION_OPS = ("=", "<>", "IS_BLANK", "NOT_BLANK")
+
+
+def validate_condition(cond: Any) -> Dict[str, str]:
+    """A rule may carry one condition on a field of the same record ("where Rank = 1"). The rule then applies to the rows
+    that meet it and yields no value for the rest. Only a column name, one of four operators and a literal are accepted."""
+    if not isinstance(cond, dict):
+        raise ValueError("condition must be an object with field, op and value.")
+    field, op = _text(cond.get("field")).strip(), _text(cond.get("op")).strip().upper()
+    if not re.match(r"^[A-Za-z][A-Za-z0-9_ .\-]{0,60}$", field):
+        raise ValueError("condition field must be a column name.")
+    if op not in CONDITION_OPS:
+        raise ValueError("condition op must be one of: " + ", ".join(CONDITION_OPS) + ".")
+    out = {"field": field, "op": op}
+    if op in ("=", "<>"):
+        value = _text(cond.get("value")).strip()
+        if not value or len(value) > 120:
+            raise ValueError("condition needs a value to compare with.")
+        out["value"] = value
+    return out
+
+
+def norm_name(name: Any) -> str:
+    """A field name as compared in rules: upper case, letters and digits only (FirstName, FIRST_NAME and 'first name' are one name)."""
+    return re.sub(r"[^A-Z0-9]", "", str(name).upper())
+
+
+def condition_met(cond: Optional[Dict[str, str]], record: Optional[Dict[str, Any]]) -> bool:
+    if not cond:
+        return True
+    low = {norm_name(k): v for k, v in (record or {}).items()}
+    actual = _text(low.get(norm_name(cond["field"]))).strip()
+    if cond["op"] == "IS_BLANK":
+        return actual == ""
+    if cond["op"] == "NOT_BLANK":
+        return actual != ""
+    equal = actual.upper() == str(cond["value"]).strip().upper()
+    return equal if cond["op"] == "=" else not equal
+
+
 def validate_params(rule_type: str, params: Any) -> Dict[str, Any]:
+    """Return normalized params or raise ValueError. Only registered types and shapes pass. An optional "condition" is kept."""
+    if isinstance(params, dict) and "condition" in params:
+        out = _validate_core(rule_type, {k: v for k, v in params.items() if k != "condition"})
+        out["condition"] = validate_condition(params["condition"])
+        return out
+    return _validate_core(rule_type, params)
+
+
+def _validate_core(rule_type: str, params: Any) -> Dict[str, Any]:
     """Return normalized params or raise ValueError. Only registered types and shapes pass."""
     if rule_type not in RULE_TYPES:
         raise ValueError(f"Unsupported rule type '{rule_type}'.")
     if not isinstance(params, dict):
         raise ValueError("Parameters must be a JSON object.")
+    if rule_type == "COPY":
+        return {}
     if rule_type == "VALUE_MAP":
         mapping = params.get("map")
         if not isinstance(mapping, dict) or not mapping:
@@ -94,7 +151,10 @@ def validate_params(rule_type: str, params: Any) -> Dict[str, Any]:
             if k in norm and norm[k] != _text(val):
                 raise ValueError(f"VALUE_MAP has conflicting targets for '{k}'.")
             norm[k] = _text(val)
-        return {"map": norm, "case_insensitive": ci}
+        out = {"map": norm, "case_insensitive": ci}
+        if params.get("strict"):
+            out["strict"] = True
+        return out
     if rule_type == "DATE_FORMAT":
         formats = params.get("input_formats")
         if not isinstance(formats, list) or not formats:
@@ -134,6 +194,24 @@ def validate_params(rule_type: str, params: Any) -> Dict[str, Any]:
         if "default" not in params or _text(params["default"]).strip() == "":
             raise ValueError("DEFAULT_IF_BLANK needs a non-empty documented 'default'.")
         return {"default": _text(params["default"])}
+    if rule_type == "IF_BLANK":
+        blank_v, filled_v = _text(params.get("when_blank")).strip(), _text(params.get("when_filled")).strip()
+        if not blank_v or not filled_v:
+            raise ValueError("IF_BLANK needs non-empty 'when_blank' and 'when_filled' values.")
+        return {"when_blank": blank_v, "when_filled": filled_v}
+    if rule_type == "LOOKUP":
+        out = {}
+        for k in ("parent_file", "parent_key", "return_column"):
+            v = _text(params.get(k)).strip()
+            if not v or len(v) > 120:
+                raise ValueError(f"LOOKUP needs '{k}'.")
+            out[k] = v
+        if not re.match(r"^[A-Za-z0-9_.\- ]+$", out["parent_file"]):
+            raise ValueError("parent_file must be a file name.")
+        for k in ("parent_key", "return_column"):
+            if not re.match(r"^[A-Za-z0-9_ .\-]+$", out[k]):
+                raise ValueError(f"{k} must be a column name.")
+        return out
     # IF_EQUALS
     if "when_equals" not in params or "then" not in params:
         raise ValueError("IF_EQUALS needs 'when_equals' and 'then'.")
@@ -142,14 +220,65 @@ def validate_params(rule_type: str, params: Any) -> Dict[str, Any]:
             "else": None if else_val is None else _text(else_val)}
 
 
-def apply_rule(rule_type: str, params: Dict[str, Any], value: Any, record: Optional[Dict[str, Any]] = None) -> Tuple[Any, Optional[str]]:
-    """Apply a validated rule. Returns (new_value, warning). Never raises on bad data: it warns and keeps the value."""
+def is_strict(rule_type: str, params: Dict[str, Any]) -> bool:
+    """A strict VALUE_MAP fails the record when the value is blank or has no code."""
+    return rule_type == "VALUE_MAP" and bool(params.get("strict"))
+
+
+def lookup_key(params: Dict[str, Any]) -> Tuple[str, str, str]:
+    return (params["parent_file"].strip().lower(), params["parent_key"].strip().lower(), params["return_column"].strip().lower())
+
+
+def build_lookup(records: List[Dict[str, Any]], params: Dict[str, Any]) -> Dict[str, Any]:
+    """Key -> returned value from the parent file's records (first non-blank value wins; column names compared case-insensitively)."""
+    table: Dict[str, Any] = {}
+    kc, rc = params["parent_key"].strip().lower(), params["return_column"].strip().lower()
+    for rec in records:
+        low = {str(k).strip().lower(): v for k, v in rec.items()}
+        key = _text(low.get(kc)).strip().upper()
+        if key and key not in table and _text(low.get(rc)).strip():
+            table[key] = low[rc]
+    return table
+
+
+def apply_rule(rule_type: str, params: Dict[str, Any], value: Any, record: Optional[Dict[str, Any]] = None,
+               lookups: Optional[Dict[Tuple[str, str, str], Dict[str, Any]]] = None) -> Tuple[Any, Optional[str]]:
+    """Apply a validated rule. Returns (new_value, warning). Never raises on bad data: it warns and keeps the value.
+    A rule with a condition yields no value (and no warning) for a row that does not meet it."""
+    cond = params.get("condition")
+    if cond and not condition_met(cond, record):
+        return None, None
+    return _apply_core(rule_type, {k: v for k, v in params.items() if k != "condition"}, value, record, lookups)
+
+
+def _apply_core(rule_type: str, params: Dict[str, Any], value: Any, record: Optional[Dict[str, Any]] = None,
+                lookups: Optional[Dict[Tuple[str, str, str], Dict[str, Any]]] = None) -> Tuple[Any, Optional[str]]:
     blank = value is None or _text(value).strip() == ""
+    if rule_type == "COPY":
+        return value, None
+    if rule_type == "LOOKUP":
+        if blank:
+            return None, "blank lookup key"
+        table = (lookups or {}).get(lookup_key(params))
+        if table is None:
+            return None, "lookup file not available"
+        found = table.get(_text(value).strip().upper())
+        return (found, None) if found is not None else (None, "no matching row in the lookup file")
+    if rule_type == "VALUE_MAP" and params.get("strict"):
+        key = _text(value).strip()
+        key = key.upper() if params["case_insensitive"] else key
+        if blank:
+            return None, "blank value has no code"
+        if key not in params["map"]:
+            return None, f"unmapped value '{_text(value)}'"
+        return params["map"][key], None
     if rule_type == "DEFAULT_IF_BLANK":
         return (params["default"], None) if blank else (value, None)
+    if rule_type == "IF_BLANK":
+        return (params["when_blank"] if blank else params["when_filled"]), None
     if rule_type == "CONCAT":
-        rec = {str(k).strip().upper(): v for k, v in (record or {}).items()}
-        parts = [_text(rec.get(s)).strip() for s in params["sources"]]
+        rec = {norm_name(k): v for k, v in (record or {}).items()}
+        parts = [_text(rec.get(norm_name(s))).strip() for s in params["sources"]]
         missing = [s for s, p in zip(params["sources"], parts) if not p]
         joined = params["separator"].join(p for p in parts if p)
         return joined, (f"blank source field(s): {', '.join(missing)}" if missing else None)
@@ -236,7 +365,7 @@ def create_rule_version(conn: sqlite3.Connection, rule_id: str, rule_type: str, 
     if not _text(description).strip():
         raise ValueError("A description of the business reason is required.")
     normalized = validate_params(rule_type, params)
-    existing = conn.execute("SELECT rule_type, MAX(version) AS v FROM transformation_rules WHERE rule_id = ?", (rule_id,)).fetchone()
+    existing = conn.execute("SELECT rule_type, version AS v FROM transformation_rules WHERE rule_id = ? ORDER BY version DESC LIMIT 1", (rule_id,)).fetchone()
     version = 1
     if existing and existing["v"]:
         if existing["rule_type"] != rule_type:

@@ -1,7 +1,7 @@
 import logging
 from typing import Dict, Any, List, Optional, Set
 
-from control_plane.services import transformation_rules
+from control_plane.services import source_inference, transformation_rules
 from control_plane.services.firm_config import FirmConfigError, get_firm_config
 from control_plane.services.value_evidence import propose_from_evidence
 
@@ -11,126 +11,19 @@ logger = logging.getLogger("SchemaMapperAgent")
 class SchemaMapperAgent:
     """Source-to-canonical schema mapping engine with telemetry scoring and validation."""
 
-    COMMON_CUSTODIAN_CROSSWALK = {
-        "SCHW": "SCHWAB",
-        "SWB": "SCHWAB",
-        "SCHWAB_PAS": "SCHWAB",
-        "FID": "FIDELITY",
-        "FIDC": "FIDELITY",
-        "NFS": "FIDELITY",
-        "PERSH": "PERSHING",
-        "PER": "PERSHING",
-        "BNY_PERSHING": "PERSHING"
-    }
+    INFERENCE_CONFIDENCE_CAP = 0.85  # inferred (not catalogued) proposals never look as certain as a known mapping
 
-    REGISTRATION_TYPE_CROSSWALK = {
-        "INDV_TAXABLE": "INDIVIDUAL",
-        "TAX": "INDIVIDUAL",
-        "INDV": "INDIVIDUAL",
-        "IRA_ROLL": "IRA_ROLLOVER",
-        "ROLLOVER_IRA": "IRA_ROLLOVER",
-        "IRA_TRAD": "IRA_TRADITIONAL",
-        "JT_TEN": "JOINT_TIC",
-        "JTWROS": "JOINT_TIC"
-    }
+    @staticmethod
+    def _aliases() -> Dict[str, Any]:
+        """Source-name knowledge (platform_knowledge/source_aliases.yaml); none is built in, and a missing file means no aliases."""
+        import yaml
+        from control_plane.paths import platform_knowledge_dir
+        try:
+            return yaml.safe_load((platform_knowledge_dir() / "source_aliases.yaml").read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError):
+            return {}
 
-    CLIENT_TYPE_CROSSWALK = {
-        "INDV": "INDIVIDUAL",
-        "INDIVIDUAL": "INDIVIDUAL",
-        "TRUST": "TRUST",
-        "CORP": "CORPORATION",
-        "CORPORATION": "CORPORATION",
-        "LLC": "ENTITY",
-        "JOINT": "JOINT"
-    }
-
-    TRANSACTION_ACTION_CROSSWALK = {
-        "BUY_EQUITY": "BUY",
-        "SELL_EQUITY": "SELL",
-        "DIV_CASH": "DIV",
-        "CLIENT_WITHDRAWAL": "WITHDRAWAL",
-        "DEP": "DEPOSIT"
-    }
-
-    DEFAULT_CATALOG = {
-        # Account Attributes
-        "LEGACY_ACCT_NO": "ACCT_NUM",
-        "ACCT_NUM": "ACCT_NUM",
-        "ACCOUNT_ID": "ACCT_NUM",
-        "CUST_CODE_SRC": "CUSTODIAN_CODE",
-        "CUSTODIAN": "CUSTODIAN_CODE",
-        "ADVISOR_REP_NUM": "REP_CODE",
-        "PRIMARY_REP_NUM": "REP_CODE",
-        "REGISTRATION_SRC_TYPE": "REG_TYPE",
-        "ACCOUNT_OPEN_DT": "OPEN_DATE",
-        "LEGACY_HH_ID": "HH_ID",
-        "HOUSEHOLD_ID": "HH_ID",
-        "HHOLD_ID": "HH_ID",
-        "HOUSEHOLD_LINK_ID": "HH_ID",
-        "HH_ID": "HH_ID",
-        "ACCOUNT_HOUSEHOLD_ID": "HH_ID",
-
-        # Household Attributes
-        "SRC_HH_ID": "HH_ID",
-        "HH_NAME": "HH_NAME",
-        "HOUSEHOLD_NAME": "HH_NAME",
-        "HH_TITLE": "HH_NAME",
-
-        # Client Attributes
-        "LEGACY_CLIENT_ID": "CLIENT_ID",
-        "CLIENT_ID": "CLIENT_ID",
-        "PARTY_SRC_ID": "CLIENT_ID",
-        "FULL_LEGAL_NAME": "LEGAL_NAME",
-        "PARTY_NAME": "LEGAL_NAME",
-        "CLIENT_NAME": "LEGAL_NAME",
-        "LEGAL_NAME": "LEGAL_NAME",
-        "CLIENT_FIRST_NAME": "FIRST_NAME",
-        "FIRST_NAME": "FIRST_NAME",
-        "CLIENT_LAST_NAME": "LAST_NAME",
-        "LAST_NAME": "LAST_NAME",
-        "TAX_IDENTIFIER": "TAX_ID",
-        "TAX_ID": "TAX_ID",
-        "SSN_TIN": "TAX_ID",
-        "CLIENT_TYPE_RAW": "CLIENT_TYPE",
-        "CLIENT_TYPE": "CLIENT_TYPE",
-        "CLIENT_TYPE_SRC": "CLIENT_TYPE",
-        "EMAIL_ADDR": "EMAIL",
-        "PRIMARY_EMAIL": "EMAIL",
-        "PHONE_NUM": "PHONE",
-        "MOBILE_PHONE": "PHONE",
-
-        # Sleeve Attributes
-        "REP_CODE_RAW": "REP_CODE",
-        "SRC_ACCOUNT_NO": "ACCT_NUM",
-        "SUB_SLEEVE_ID": "SLEEVE_ID",
-        "STRATEGY_MODEL_ID": "MODEL_CODE",
-        "TARGET_WEIGHT_PCT": "TARGET_PCT",
-
-        # Transaction Attributes
-        "TRANSACTION_REF_ID": "TRANS_ID",
-        "TXN_ACTION_TYPE": "TRANS_CODE",
-        "SETTLEMENT_AMT": "AMOUNT",
-        "TRADE_EVENT_DATE": "TRADE_DATE",
-
-        # Position Attributes
-        "CUSIP": "CUSIP",
-        "TICKER": "TICKER",
-        "QUANTITY": "QUANTITY",
-        "market_value": "MARKET_VALUE",
-
-        # Terminated / Archival Attributes
-        "TERMINATION_EFFECTIVE_DT": "CLOSE_DATE",
-        "CLOSURE_CATEGORY": "ARCHIVE_REASON"
-    }
-
-    MANDATORY_CANONICAL_FIELDS = {
-        "Account": ["ACCT_NUM", "CUSTODIAN_CODE", "REP_CODE", "OPEN_DATE"],
-        "Household": ["HH_ID", "HH_NAME", "REP_CODE"],
-        "Client": ["CLIENT_ID", "LEGAL_NAME", "CLIENT_TYPE"],
-        "Sleeve": ["ACCT_NUM", "SLEEVE_ID", "TARGET_PCT"],
-        "Position": ["ACCT_NUM", "CUSIP", "MARKET_VALUE"],
-        "Transaction": ["TRANS_ID", "ACCT_NUM", "AMOUNT"]
-    }
+    _ALIAS_DATA: Dict[str, Any] = {}
 
     MAPPING_KINDS = ("DIRECT", "DERIVED", "LOOKUP", "RELATIONSHIP", "EXCLUDED", "UNRESOLVED")
 
@@ -150,18 +43,14 @@ class SchemaMapperAgent:
 
     @classmethod
     def required_fields(cls, entity_name: str) -> List[str]:
-        """Required canonical fields: the firm configuration is the source of truth for P0 entities.
-
-        The legacy table above is only a fallback for non-P0 entities, or if the firm
-        configuration cannot be loaded (the migration setup gate reports that case).
-        """
+        """Required canonical fields: the firm configuration is the only source. An entity it does not define has none."""
         try:
             config = get_firm_config()
             if entity_name in config.entities:
                 return config.required_fields(entity_name)
         except FirmConfigError as exc:
-            logger.warning("Firm configuration unavailable; using legacy required fields: %s", exc)
-        return list(cls.MANDATORY_CANONICAL_FIELDS.get(entity_name, []))
+            logger.warning("Firm configuration unavailable; no required fields known: %s", exc)
+        return []
 
     @classmethod
     def _identity_target(cls, entity_name: str, source_field: str) -> Optional[str]:
@@ -185,8 +74,7 @@ class SchemaMapperAgent:
     # Declarative rule families emitted by discovery plus simple scalar transforms.
     # Never eval arbitrary rule text; only registered families are executable.
     SUPPORTED_APPROVED_TRANSFORMS = {
-        "DIRECT_COPY", "ALIAS", "TRIM", "UPPERCASE", "LOWERCASE", "NORMALIZE_WHITESPACE",
-        "CLIENT_TYPE_LOOKUP", "CUSTODIAN_LOOKUP", "REG_TYPE_LOOKUP", "PREFIX_FORMAT", "DATE_FORMAT",
+        "DIRECT_COPY", "ALIAS", "TRIM", "UPPERCASE", "LOWERCASE", "NORMALIZE_WHITESPACE", "DATE_FORMAT",
     }
 
     @classmethod
@@ -197,8 +85,7 @@ class SchemaMapperAgent:
             return normalized  # pinned governed rule: RULE:<ID>@<VERSION>
         if normalized in cls.SUPPORTED_APPROVED_TRANSFORMS:
             return normalized
-        # Discovery recommendations may include examples in parentheses, e.g.
-        # CLIENT_TYPE_LOOKUP (INDIVIDUAL -> INDIVIDUAL).
+        # Discovery recommendations may include examples in parentheses, e.g. DATE_FORMAT (MM/DD/YYYY -> YYYY-MM-DD).
         family = normalized.split("(", 1)[0].strip()
         return family if family in cls.SUPPORTED_APPROVED_TRANSFORMS else normalized
 
@@ -212,7 +99,11 @@ class SchemaMapperAgent:
         self,
         custom_catalog: Dict[str, str] = None,
         approved_transformations: Dict[str, str] = None,
+        infer: bool = True,
     ):
+        # infer=False: only catalogued and approved mappings fill the rows. Evidence and name-and-value guesses stay proposals
+        # (they are shown for review, never used to build the canonical rows the approved mappings produce).
+        self.infer = infer
         self.catalog = {**self.DEFAULT_CATALOG, **(custom_catalog or {})}
         self.approved_transformations = {
             source: str(expression or "DIRECT_COPY").strip().upper()
@@ -250,17 +141,6 @@ class SchemaMapperAgent:
             return text_value.lower()
         if family == "NORMALIZE_WHITESPACE":
             return " ".join(text_value.split())
-        if family == "CLIENT_TYPE_LOOKUP":
-            normalized = text_value.strip().upper()
-            return cls.CLIENT_TYPE_CROSSWALK.get(normalized, normalized)
-        if family == "CUSTODIAN_LOOKUP":
-            normalized = text_value.strip().upper()
-            return cls.COMMON_CUSTODIAN_CROSSWALK.get(normalized, normalized)
-        if family == "REG_TYPE_LOOKUP":
-            normalized = text_value.strip().upper()
-            return cls.REGISTRATION_TYPE_CROSSWALK.get(normalized, normalized)
-        if family == "PREFIX_FORMAT":
-            return text_value if text_value.startswith("REP-") else f"REP-{text_value}"
         if family == "DATE_FORMAT":
             date_str = text_value.strip()
             parts = date_str.split("/")
@@ -320,15 +200,16 @@ class SchemaMapperAgent:
             canonical_row = {}
             for raw_key, raw_val in raw_row.items():
                 source_fields_seen.add(raw_key)
-                if entity_name == "Client" and raw_key == "HOUSEHOLD_LINK_ID":
-                    source_key = next((raw_row.get(key) for key in ("LEGACY_CLIENT_ID", "CLIENT_ID", "PARTY_SRC_ID") if raw_row.get(key) not in (None, "")), None)
+                link = next((r for r in self.RELATIONSHIP_COLUMNS if r.get("entity") == entity_name and r.get("source_field") == raw_key), None)
+                if link:
+                    source_key = next((raw_row.get(key) for key in link.get("source_key_fields", []) if raw_row.get(key) not in (None, "")), None)
                     relationship_candidates.append({
-                        "relationship": "CLIENT_HOUSEHOLD_MEMBERSHIP",
-                        "source_entity": "Client",
+                        "relationship": link["relationship"],
+                        "source_entity": entity_name,
                         "source_key": str(source_key) if source_key is not None else None,
                         "source_field": raw_key,
-                        "target_entity": "Household",
-                        "target_field": "HH_ID",
+                        "target_entity": link["target_entity"],
+                        "target_field": link["target_field"],
                         "target_key_value": str(raw_val).strip() if raw_val is not None else "",
                         "status": "PROPOSED_REQUIRES_SOURCE_CONFIRMATION",
                     })
@@ -340,7 +221,7 @@ class SchemaMapperAgent:
                         })
                         lineage_fields_seen.add(raw_key)
                     continue
-                target_key = self.catalog.get(raw_key)
+                target_key = self.ENTITY_CATALOG.get(entity_name, {}).get(raw_key) or self.catalog.get(raw_key)
                 identity_match = False
                 if not target_key:
                     target_key = self._identity_target(entity_name, raw_key)
@@ -372,42 +253,6 @@ class SchemaMapperAgent:
                     transformed_val = raw_val
                     applied_rule = "DIRECT_COPY"
 
-                    # Custodian Crosswalk
-                    if target_key == "CUSTODIAN_CODE":
-                        norm_cust = str(raw_val).strip().upper()
-                        if norm_cust in self.COMMON_CUSTODIAN_CROSSWALK:
-                            transformed_val = self.COMMON_CUSTODIAN_CROSSWALK[norm_cust]
-                            applied_rule = f"CUSTODIAN_LOOKUP ({raw_val} -> {transformed_val})"
-
-                    # Registration Type Crosswalk
-                    elif target_key == "REG_TYPE":
-                        norm_reg = str(raw_val).strip().upper()
-                        if norm_reg in self.REGISTRATION_TYPE_CROSSWALK:
-                            transformed_val = self.REGISTRATION_TYPE_CROSSWALK[norm_reg]
-                            applied_rule = f"REG_TYPE_LOOKUP ({raw_val} -> {transformed_val})"
-
-                    # Client / Client Type Crosswalk
-                    elif target_key == "CLIENT_TYPE":
-                        norm_client_type = str(raw_val).strip().upper()
-                        if norm_client_type in self.CLIENT_TYPE_CROSSWALK:
-                            transformed_val = self.CLIENT_TYPE_CROSSWALK[norm_client_type]
-                            applied_rule = f"CLIENT_TYPE_LOOKUP ({raw_val} -> {transformed_val})"
-
-                    # Rep Code prefix normalization
-                    elif target_key == "REP_CODE":
-                        if not str(raw_val).startswith("REP-"):
-                            transformed_val = f"REP-{raw_val}"
-                            applied_rule = f"PREFIX_FORMAT (REP-{raw_val})"
-
-                    # Date normalization (MM/DD/YYYY -> YYYY-MM-DD)
-                    elif target_key in ["OPEN_DATE", "DOB"]:
-                        date_str = str(raw_val).strip()
-                        if "/" in date_str:
-                            parts = date_str.split("/")
-                            if len(parts) == 3:
-                                transformed_val = f"{parts[2]}-{parts[0].zfill(2)}-{parts[1].zfill(2)}"
-                                applied_rule = "DATE_FORMAT (MM/DD/YYYY -> YYYY-MM-DD)"
-
                     approved_expression = self.approved_transformations.get(raw_key)
                     if approved_expression:
                         transformed_val = self._apply_for_record(raw_val, approved_expression, raw_row)
@@ -432,7 +277,7 @@ class SchemaMapperAgent:
 
         # Evidence-based proposals for still-unmet required fields. Proposals only: low capped
         # confidence, named evidence, never auto-approved, ambiguity leaves the field unresolved.
-        if unmapped_source_fields:
+        if unmapped_source_fields and self.infer:
             unmet = [f for f in self.required_fields(entity_name) if f not in mapped_target_fields]
             columns = {c: [row.get(c) for row in raw_records] for c in unmapped_source_fields}
             for proposal in propose_from_evidence(unmet, columns, len(raw_records)):
@@ -448,6 +293,36 @@ class SchemaMapperAgent:
                     "confidence": proposal["confidence"],
                     "mapping_basis": "VALUE_EVIDENCE",
                     "sample_value": str(raw_records[0].get(column)),
+                })
+                lineage_fields_seen.add(column)
+
+        # Semantic inference for columns whose names the catalog has never seen: proposals only, confidence
+        # capped, evidence recorded, every proposal passes the deterministic gate and is human-reviewed.
+        if unmapped_source_fields and self.infer:
+            try:
+                inferred = source_inference.infer_source_mappings(
+                    entity_name, raw_records,
+                    canonical={k: v for k, v in source_inference.canonical_from_config(entity_name).items()
+                               if k not in mapped_target_fields})
+            except Exception:  # never let an inference problem break the catalog mapping
+                inferred = []
+            for proposal in inferred:
+                column, target = proposal["source_field"], proposal["canonical_field"]
+                if column not in unmapped_source_fields or target in mapped_target_fields:
+                    continue
+                unmapped_source_fields.discard(column)
+                mapped_target_fields.add(target)
+                for row_out, row_in in zip(mapped_records, raw_records):
+                    row_out[target] = row_in.get(column)
+                field_lineages.append({
+                    "source_field": column,
+                    "canonical_field": target,
+                    "rule_applied": "DIRECT_COPY",
+                    "confidence": round(min(proposal["confidence"], self.INFERENCE_CONFIDENCE_CAP), 3),
+                    "mapping_basis": "NAME_VALUE_INFERENCE",
+                    "evidence": proposal.get("evidence", []),
+                    "provider": proposal.get("provider", ""),
+                    "sample_value": "",
                 })
                 lineage_fields_seen.add(column)
 
@@ -505,3 +380,9 @@ class SchemaMapperAgent:
             "field_lineages": field_lineages,
             "warnings": warnings
         }
+
+
+SchemaMapperAgent._ALIAS_DATA = SchemaMapperAgent._aliases()
+SchemaMapperAgent.DEFAULT_CATALOG = dict(SchemaMapperAgent._ALIAS_DATA.get("catalog") or {})
+SchemaMapperAgent.ENTITY_CATALOG = {e: dict(m) for e, m in (SchemaMapperAgent._ALIAS_DATA.get("entity_catalog") or {}).items()}
+SchemaMapperAgent.RELATIONSHIP_COLUMNS = list(SchemaMapperAgent._ALIAS_DATA.get("relationships") or [])

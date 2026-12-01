@@ -18,11 +18,12 @@ def _by(checks, name, entity):
 
 
 def test_unmapped_required_blank_duplicate_and_orphan_findings_are_reported():
-    mappings = {"Account": {"ACCT": "ACCT_NUM", "HH": "HH_ID"}, "Household": {"H": "HH_ID"}}
+    mappings = {"Account": {"ACCT": "ACCT_NUM", "HH": "HH_ID"}, "Household": {"H": "HH_ID"}, "Client": {"HHREF": "HH_ID"}}
     files = {
         "Account": [{"filename": "accounts.csv", "records": [
             {"ACCT": "A1", "HH": "H1"}, {"ACCT": "A1", "HH": "H9"}, {"ACCT": "", "HH": "H1"}]}],
         "Household": [{"filename": "hh.csv", "records": [{"H": "H1"}, {"H": "H2"}]}],
+        "Client": [{"filename": "contacts.csv", "records": [{"HHREF": "H2"}, {"HHREF": "H7"}]}],
     }
     result = run_checks(CONTRACT, mappings, files)
     checks = result["checks"]
@@ -33,10 +34,10 @@ def test_unmapped_required_blank_duplicate_and_orphan_findings_are_reported():
     assert "ACCT_NUM (1 row(s))" in _by(checks, "REQUIRED_VALUES_PRESENT", "Account")[0]["detail"]
     assert _by(checks, "KEY_UNIQUE", "Account")[0]["status"] == "FAIL"
     assert _by(checks, "KEY_UNIQUE", "Household")[0]["status"] == "PASS"
-    household_link = [c for c in checks if c["check"] == "RELATIONSHIP" and "Household.HH_ID" in c["field"]][0]
-    assert household_link["status"] == "FAIL" and household_link["orphans"] == ["H9"]
-    client_link = [c for c in checks if c["check"] == "RELATIONSHIP" and "Client.CLIENT_ID" in c["field"]][0]
-    assert client_link["status"] == "NOT_EVALUATED"
+    links = {c["entity"]: c for c in checks if c["check"] == "RELATIONSHIP" and "Household.HH_ID" in c["field"]}
+    assert links["Account"]["status"] == "FAIL" and links["Account"]["orphans"] == ["H9"]
+    assert links["Client"]["status"] == "FAIL" and links["Client"]["orphans"] == ["H7"]
+    assert not [c for c in checks if c["check"] == "RELATIONSHIP" and "Client.CLIENT_ID" in c["field"]]
 
 
 def test_clean_data_passes_without_inventing_unmapped_relationship_results():
@@ -57,6 +58,7 @@ def test_validation_run_is_role_gated_persisted_and_shown(tmp_path, monkeypatch)
     monkeypatch.setattr(state_module, "SOURCE_UPLOAD_ROOT", tmp_path / "uploads")
     store = WorkspaceStateStore()
     store.questionnaire_data["migration_id"] = "MIG-V"
+    store.questionnaire_data["migration_setup"] = {"entities": ["Account", "Client", "Household"]}  # no scope fallback: a migration validates what it was set up for
     monkeypatch.setattr(app_module, "state_store", store)
     monkeypatch.setitem(app_module.session_mgr.active_sessions, "sid",
                         {"email": "t@example.invalid", "name": "Val Specialist", "role": "Validation Specialist"})
@@ -152,6 +154,7 @@ def test_exception_proposed_by_validator_approved_by_analyst_never_the_proposer(
     monkeypatch.setattr(state_module, "SOURCE_UPLOAD_ROOT", tmp_path / "uploads")
     store = WorkspaceStateStore()
     store.questionnaire_data["migration_id"] = "MIG-V"
+    store.questionnaire_data["migration_setup"] = {"entities": ["Account", "Client", "Household"]}  # no scope fallback: a migration validates what it was set up for
     monkeypatch.setattr(app_module, "state_store", store)
     sessions = app_module.session_mgr.active_sessions
     monkeypatch.setitem(sessions, "sid", {"email": "v@example.invalid", "name": "Val", "role": "Validation Specialist"})
@@ -195,7 +198,9 @@ def test_exception_proposed_by_validator_approved_by_analyst_never_the_proposer(
     assert "error=" in asyncio.run(call("sid2", "Migration Analyst", "POST", decide, {"decision": "REJECTED"})).headers["location"]  # reject needs a comment
     assert "notice=" in asyncio.run(call("sid2", "Migration Analyst", "POST", decide, {"decision": "APPROVED", "comments": "accepted"})).headers["location"]
     page = asyncio.run(call("sid", "Validation Specialist", "GET", "/reconciliation")).text
-    assert "Validation scenarios" in page and "SCENARIO SCN-" in page and f"Exception {eid} APPROVED" in page and "decided by Ann" in page
+    rules_page = asyncio.run(call("sid", "Validation Specialist", "GET", "/validation-rules")).text
+    assert "Validation scenarios" in rules_page and "Validation scenarios" not in page
+    assert "SCENARIO SCN-" in page and f"Exception {eid} APPROVED" in page and "decided by Ann" in page
     row = conn.execute("SELECT status, decided_by FROM validation_exceptions").fetchone()
     assert row == ("APPROVED", "Ann")
     from control_plane.services import validation_scenarios as _vs
@@ -264,7 +269,7 @@ def test_default_scenarios_come_from_required_approved_fields_and_keys_and_stay_
 def test_suggest_and_adopt_routes_are_validator_or_admin_only():
     from ui.role_policy import allowed_roles_for
     for path in ("/api/validation/scenarios/suggest", "/api/validation/scenarios/SCN-1/adopt"):
-        assert allowed_roles_for("POST", path) == {"Platform Admin", "Validation Specialist"}
+        assert allowed_roles_for("POST", path) == {"Validation Specialist", "IMO Lead"}
 
 
 def test_signoff_evidence_is_saved_with_the_migration_and_hash_checked(tmp_path):
@@ -329,3 +334,35 @@ def test_provenance_covers_confirmed_source_mappings_and_flags_changes():
     conn.execute("INSERT INTO canonical_mappings VALUES ('CM-4', 'MIG-X', 'Household', 'H', 'HH_ID', 1)")
     reasons = store.staleness(art, store.build_provenance(conn, "MIG-X", {"spec_version": "v"}, []))
     assert reasons == ["The approved source-to-canonical mappings changed (1 added, 1 removed since the package was built)."]
+
+
+def test_package_goes_stale_when_a_mapping_is_re_approved_with_a_different_rule():
+    import sqlite3
+    from control_plane.services import artifact_store as store
+    conn = sqlite3.connect(":memory:")
+    first = [{"target_mapping_id": "TM-1", "status": "APPROVED", "transformation_expression": "DIRECT_COPY"}]
+    again = [{"target_mapping_id": "TM-1", "status": "APPROVED", "transformation_expression": "RULE:CUST_MAP@1"}]
+    built = store.build_provenance(conn, "MIG-X", {"spec_version": "v"}, first)
+    assert store.staleness({"provenance": built}, store.build_provenance(conn, "MIG-X", {"spec_version": "v"}, first)) == []
+    reasons = " ".join(store.staleness({"provenance": built}, store.build_provenance(conn, "MIG-X", {"spec_version": "v"}, again)))
+    assert "transformation rule was changed" in reasons
+
+
+def test_a_standing_exception_covers_the_check_in_every_run_and_still_needs_a_second_person():
+    import sqlite3
+
+    from control_plane.services import validation_scenarios as vs
+    conn = sqlite3.connect(":memory:")
+    conn.row_factory = sqlite3.Row
+    checks = [{"check": "RELATIONSHIP", "ref": "RELATIONSHIP|AccountAllocation||ACCT_NUM -> Account.ACCT_NUM", "status": "FAIL"}, {"check": "KEY_UNIQUE", "ref": "K", "status": "PASS"}]
+    eid = vs.propose_exception(conn, "MIG-1", vs.STANDING, checks[0]["ref"], "Orphans are expected: the sample files cover different accounts.", "Ann")
+    assert vs.effective_status(checks, vs.list_exceptions(conn, "MIG-1", "VAL-1")) == "FAIL"  # not decided yet
+    try:
+        vs.decide_exception(conn, eid, "APPROVED", "Ann", "")
+        raise AssertionError("the proposer decided their own exception")
+    except ValueError as exc:
+        assert "cannot decide" in str(exc)
+    vs.decide_exception(conn, eid, "APPROVED", "Bob", "Agreed.")
+    for run in ("VAL-1", "VAL-2", "VAL-3"):  # every later run of the migration is covered, with no new exception
+        assert vs.effective_status(checks, vs.list_exceptions(conn, "MIG-1", run)) == "PASS"
+    assert vs.list_exceptions(conn, "MIG-2", "VAL-1") == []  # another migration is not

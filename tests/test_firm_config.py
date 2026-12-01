@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 import pytest
 import yaml
 
-from control_plane.kernel.wealth_kernel import WealthManagementKnowledgeKernel
+from control_plane.kernel.canonical_catalog import CanonicalCatalog
 from control_plane.services.firm_config import FirmConfigError, load_firm_config
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,23 +26,22 @@ def test_seed_firm_config_is_p0_source_to_canonical_only():
     assert config.firm_id == "SIMPLICITY"
     assert config.target_system.name == "Simplicity"
     assert config.scope_direction == "source_to_canonical"
-    assert sorted(config.entities) == ["Account", "Client", "Household"]
+    assert sorted(config.entities) == ["Account", "AccountAllocation", "AccountGainLoss", "AccountPerformance", "AccountRole", "AccountSleeve", "Advisor", "Client", "Household", "Model", "ModelWeight", "Strategy"]
 
 
-def test_required_fields_match_platform_kernel_required_fields():
+def test_required_fields_match_the_canonical_catalog():
     config = load_firm_config(SEED)
-    for group in WealthManagementKnowledgeKernel.get_canonical_entities().values():
+    for group in CanonicalCatalog.get_canonical_entities().values():
         for item in group:
             assert sorted(config.required_fields(item["entity_name"])) == sorted(item["required_fields"])
 
 
-def test_rejects_party_or_missing_entity(tmp_path):
+def test_entities_are_whatever_the_configuration_defines(tmp_path):
     path = _write_variant(tmp_path, lambda raw: raw["entities"].update({"Party": copy.deepcopy(raw["entities"]["Client"])}))
+    assert "Party" in load_firm_config(path).entities  # no fixed list of entity names
+    path = _write_variant(tmp_path, lambda raw: raw["entities"].clear())
     with pytest.raises(FirmConfigError):
-        load_firm_config(path)
-    path = _write_variant(tmp_path, lambda raw: raw["entities"].pop("Household"))
-    with pytest.raises(FirmConfigError):
-        load_firm_config(path)
+        load_firm_config(path)  # but a configuration must define at least one
 
 
 @pytest.mark.parametrize("mutate", [
@@ -68,7 +67,7 @@ def test_version_id_is_stable_and_changes_with_contract(tmp_path):
         tmp_path, lambda raw: raw["entities"]["Client"]["fields"][1].update({"nullable": True})))
     assert changed.config_version == base.config_version
     assert changed.version_id != base.version_id
-    assert base.version_id.startswith("1.0.0+")
+    assert base.version_id.startswith("1.6.0+")
 
 
 def _setup_client(tmp_path, monkeypatch, name):
@@ -80,12 +79,13 @@ def _setup_client(tmp_path, monkeypatch, name):
     monkeypatch.setattr(db, "DB_PATH", tmp_path / f"{name}.db")
     monkeypatch.setattr(state_module, "SOURCE_UPLOAD_ROOT", tmp_path / "uploads")
     monkeypatch.setattr(app_module.session_mgr, "demo_mode", True)
-    monkeypatch.setattr(app_module.session_mgr, "can_load_demo", lambda email: True)
     session_id = f"firm-config-{name}"
     monkeypatch.setitem(app_module.session_mgr.active_sessions, session_id,
-                        {"email": "test@example.invalid", "name": "Firm Config Test", "role": "Platform Admin"})
+                        {"email": "test@example.invalid", "name": "Firm Config Test", "role": "Migration Analyst"})
     state = WorkspaceStateStore()
     monkeypatch.setattr(app_module, "state_store", state)
+    from tests.sample_loader import seed_confirmed_target
+    seed_confirmed_target(app_module)  # the entities a migration can choose come from a confirmed target system
     return app_module, session_id, state
 
 
@@ -130,11 +130,11 @@ def test_second_migration_reuses_same_firm_config_version(tmp_path, monkeypatch)
     assert state.questionnaire_data["migration_setup"]["firm_config_version"] == first
 
 
-def test_setup_rejects_contract_reference_that_differs_from_firm_config(tmp_path, monkeypatch):
+def test_setup_takes_the_contract_reference_from_platform_setup_not_the_form(tmp_path, monkeypatch):
     app_module, session_id, state = _setup_client(tmp_path, monkeypatch, "mismatch")
     response = _post_setup(app_module, session_id, canonical_version="Other-Contract-v9")
-    assert response.status_code == 400
-    assert "migration_setup" not in state.questionnaire_data
+    assert response.status_code == 303  # the platform's firm contract wins; a migration cannot point at another contract
+    assert state.questionnaire_data["migration_setup"]["canonical_version"] == load_firm_config().canonical_contract_ref
 
 
 def test_setup_requires_a_valid_firm_config(tmp_path, monkeypatch):
@@ -157,12 +157,12 @@ def test_mapper_required_fields_come_from_firm_config():
     assert "TAX_ID" in SchemaMapperAgent.required_fields("Client")
 
 
-def test_mapper_required_fields_fall_back_when_firm_config_unavailable(tmp_path, monkeypatch):
+def test_mapper_knows_no_required_fields_when_firm_config_is_unavailable(tmp_path, monkeypatch):
     from agents.discovery.schema_mapper_agent import SchemaMapperAgent
 
     monkeypatch.setenv("XODUS_FIRM_CONFIG", str(tmp_path / "absent.yaml"))
-    assert SchemaMapperAgent.required_fields("Household") == SchemaMapperAgent.MANDATORY_CANONICAL_FIELDS["Household"]
-    assert SchemaMapperAgent.required_fields("Sleeve") == SchemaMapperAgent.MANDATORY_CANONICAL_FIELDS["Sleeve"]
+    assert SchemaMapperAgent.required_fields("Household") == []  # no built-in list: the firm configuration is the only source
+    assert SchemaMapperAgent.required_fields("Sleeve") == []
 
 
 def test_columns_named_like_canonical_fields_map_to_themselves_without_false_gaps():
@@ -199,7 +199,7 @@ def test_alias_catalog_behavior_is_unchanged_for_known_aliases():
     from agents.discovery.schema_mapper_agent import SchemaMapperAgent
 
     result = SchemaMapperAgent().map_source_to_canonical("Account", [{"ADVISOR_REP_NUM": "014"}])
-    assert result["mapped_records"][0]["REP_CODE"] == "REP-014"  # existing PREFIX_FORMAT rule still applies
+    assert str(result["mapped_records"][0]["REP_CODE"]) == "014"  # values change only through approved rules; none is built in
 
 
 def test_dashboard_lists_required_fields_from_firm_config(tmp_path, monkeypatch):
@@ -395,14 +395,12 @@ def test_mapping_kinds_follow_the_registered_rule_family():
     from agents.discovery.schema_mapper_agent import SchemaMapperAgent as M
 
     assert M.mapping_kind("DIRECT_COPY", "ACCT_NUM") == "DIRECT"
-    assert M.mapping_kind("CUSTODIAN_LOOKUP (SCHWAB -> SCHW)", "CUSTODIAN_CODE") == "LOOKUP"
-    assert M.mapping_kind("REG_TYPE_LOOKUP (IRA -> IRA)", "REG_TYPE") == "LOOKUP"
-    assert M.mapping_kind("PREFIX_FORMAT (REP-1)", "REP_CODE") == "DERIVED"
+    assert M.mapping_kind("TRIM", "REP_CODE") == "DERIVED"
     assert M.mapping_kind("DATE_FORMAT (MM/DD/YYYY -> YYYY-MM-DD)", "OPEN_DATE") == "DERIVED"
     assert M.mapping_kind("RELATIONSHIP_CANDIDATE_PROPOSED", None) == "RELATIONSHIP"
     assert M.mapping_kind("UNRESOLVED_NO_CANONICAL_FIELD", None) == "UNRESOLVED"
     assert M.mapping_kind("DIRECT_COPY", None) == "UNRESOLVED"  # never a direct copy without a destination
-    result = M().map_source_to_canonical("Account", [{"ACCT_NUM": "A-1", "MYSTERY": "x", "ADVISOR_REP_NUM": "7"}])
+    result = M(approved_transformations={"ADVISOR_REP_NUM": "TRIM"}).map_source_to_canonical("Account", [{"ACCT_NUM": "A-1", "MYSTERY": "x", "ADVISOR_REP_NUM": "7"}])
     kinds = {l["source_field"]: l["mapping_kind"] for l in result["field_lineages"]}
     assert kinds["ACCT_NUM"] == "DIRECT" and kinds["MYSTERY"] == "UNRESOLVED" and kinds["ADVISOR_REP_NUM"] == "DERIVED"
 
@@ -483,7 +481,7 @@ def test_mapper_emits_evidence_proposals_with_basis_and_never_for_mapped_fields(
         assert lineage[column]["rule_applied"].startswith("DIRECT_COPY (VALUE_EVIDENCE:")
         assert SchemaMapperAgent.mapping_kind(lineage[column]["rule_applied"], target) == "DIRECT"
         assert SchemaMapperAgent.supports_transformation(lineage[column]["rule_applied"])
-    assert result["missing_required"] == ["CUSTODIAN_CODE", "REP_CODE"]
+    assert result["missing_required"] == []  # CUSTODIAN_CODE and REP_CODE are optional
 
 
 def test_low_confidence_evidence_proposals_need_individual_review(tmp_path, monkeypatch):
@@ -527,14 +525,16 @@ def test_low_confidence_evidence_proposals_need_individual_review(tmp_path, monk
 
 
 def _post_demo_load(app_module, session_id):
-    import httpx
-
-    async def run():
-        transport = httpx.ASGITransport(app=app_module.app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://testserver",
-                                     cookies={"session_id": session_id}) as client:
-            return await client.post("/api/demo/load", follow_redirects=False)
-    return asyncio.run(run())
+    """Load the sample migration from tests/fixtures as the signed-in test user (the platform has no demo loader of its own)."""
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    from tests.sample_loader import load_sample_migration
+    user = app_module.session_mgr.active_sessions[session_id]
+    try:
+        result = load_sample_migration(app_module, user)
+    except HTTPException as exc:
+        return SimpleNamespace(status_code=exc.status_code, headers={})
+    return SimpleNamespace(status_code=303, headers={"location": "/?notice=sample"}, result=result)
 
 
 def test_demo_load_is_stamped_with_firm_config_version_and_survives_restart(tmp_path, monkeypatch):
@@ -614,13 +614,14 @@ def test_review_controls_are_shown_only_to_approving_roles(tmp_path, monkeypatch
                                      cookies={"session_id": session_id}) as client:
             return (await client.get("/agent-pipeline")).text
 
-    for role, allowed in (("Platform Admin", True), ("Migration Analyst", True),
+    for role, allowed in (("Migration Analyst", True),
                           ("Domain SME", False), ("Validation Specialist", False)):
         html = asyncio.run(page(role))
-        assert ("Approve mapping" in html) is allowed, role
+        assert ("Approve selected" in html) is allowed, role
         assert ("Approve all Account mappings" in html) is allowed, role
+        assert '<details class="entity-fold" open' in html and "pending proposals" in html, role  # each entity queue folds
         assert ("Read-only for" in html) is (not allowed), role
-        can_generate = role in ("Platform Admin", "Migration Analyst")
+        can_generate = role in ("Migration Analyst",)
         assert ("Generate proposals from approved files" in html) is can_generate, role
 
 
@@ -679,3 +680,139 @@ def test_start_new_migration_isolates_state_and_survives_restart(tmp_path, monke
     fresh.hydrate_from_durable_state()
     assert fresh.questionnaire_data["migration_id"] == new_id
     assert fresh.entity_source_files == {}
+
+
+def test_source_mappings_are_reviewed_as_a_table_with_one_note_per_row(tmp_path, monkeypatch):
+    import sqlite3
+
+    import httpx
+
+    app_module, session_id, state = _setup_client(tmp_path, monkeypatch, "bulkreview")
+    assert _post_setup(app_module, session_id).status_code == 303
+    active = state.questionnaire_data["migration_id"]
+    conn = sqlite3.connect(tmp_path / "bulkreview.db")
+    for sid, src, canon in (("S-1", "ACCT_REF", "ACCT_NUM"), ("S-2", "OPEN_ON", "OPEN_DATE"), ("S-3", "NOTE_X", "REG_TYPE")):
+        conn.execute("INSERT INTO mapping_suggestions (suggestion_id, run_id, migration_id, entity_name, source_field, "
+                     "canonical_field, proposed_rule, confidence_score, status, created_utc) "
+                     "VALUES (?, 'R', ?, 'Account', ?, ?, 'DIRECT_COPY', 0.9, 'PENDING', '2026-01-01')", (sid, active, src, canon))
+    conn.commit()
+
+    async def post(role, data):
+        app_module.session_mgr.active_sessions[session_id]["role"] = role
+        transport = httpx.ASGITransport(app=app_module.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver", cookies={"session_id": session_id}) as client:
+            return await client.post("/api/mapping-suggestions/review-selected", data=data, follow_redirects=False,
+                                     headers={"accept": "text/html"})
+
+    def status(sid):
+        return conn.execute("SELECT status, review_comments, reviewer FROM mapping_suggestions WHERE suggestion_id = ?", (sid,)).fetchone()
+
+    assert "may+not+perform" in asyncio.run(post("Domain SME", {"ids": ["S-1"], "decision": "APPROVED"})).headers["location"]
+    assert "error=" in asyncio.run(post("Migration Analyst", {"decision": "APPROVED"})).headers["location"]  # nothing ticked
+    missing = asyncio.run(post("Migration Analyst", {"ids": ["S-3"], "decision": "REJECTED"}))  # a rejection needs a reason
+    assert "error=" in missing.headers["location"] and "Account.NOTE_X" in missing.headers["location"] and status("S-3")[0] == "PENDING"
+    done = asyncio.run(post("Migration Analyst", {"ids": ["S-1", "S-2"], "decision": "APPROVED", "note::S-1": "key matches",
+                                                  "common_note": "reviewed together"}))
+    assert "notice=2+approved" in done.headers["location"]
+    assert tuple(status("S-1")) == ("APPROVED", "key matches", "Firm Config Test")
+    assert status("S-2")[1] == "reviewed together" and status("S-3")[0] == "PENDING"
+    mapped = {r[0] for r in conn.execute("SELECT canonical_field FROM canonical_mappings WHERE is_confirmed = 1")}
+    assert {"ACCT_NUM", "OPEN_DATE"} <= mapped
+    assert conn.execute("SELECT COUNT(*) FROM approvals WHERE stage = 'SOURCE_TO_CANONICAL_MAPPING'").fetchone()[0] == 2
+    repeat = asyncio.run(post("Migration Analyst", {"ids": ["S-1", "S-3"], "decision": "REJECTED", "common_note": "wrong column"}))
+    assert "notice=1+rejected" in repeat.headers["location"] and "not+changed" in repeat.headers["location"]
+    assert status("S-3")[0] == "REJECTED" and status("S-1")[0] == "APPROVED"
+    conn.close()
+
+
+def test_source_files_are_confirmed_as_a_table_and_errors_name_the_file(tmp_path, monkeypatch):
+    import httpx
+
+    app_module, session_id, state = _setup_client(tmp_path, monkeypatch, "files-table")
+    assert _post_setup(app_module, session_id).status_code == 303
+    acct = b"ACCT_NUM,CUSTODIAN_CODE,OPEN_DATE\r\nA1,SCH,2020-01-01\r\n"
+    hh = b"HH_ID,HH_NAME\r\nH1,Smith\r\n"
+    link = b"OWNER_REF,OBJECT_REF,LINK_KIND,VALID_FROM,VALID_TO\r\nC-900,G-100,PRIMARY,2020-01-01,\r\n"
+
+    async def run():
+        transport = httpx.ASGITransport(app=app_module.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver", cookies={"session_id": session_id}) as client:
+            await client.post("/api/entities/upload-sample-file", follow_redirects=False,
+                              files=[("files", ("accounts.csv", acct, "text/csv")), ("files", ("households.csv", hh, "text/csv")),
+                                     ("files", ("links.csv", link, "text/csv"))])
+            ids = {r["filename"]: r["file_id"] for fs in state.entity_source_files.values() for r in fs.values()}
+            page = (await client.get("/discovery")).text
+
+            async def post(data, role="Migration Analyst"):
+                app_module.session_mgr.active_sessions[session_id]["role"] = role
+                return await client.post("/api/entities/review-selected", data=data, follow_redirects=False, headers={"accept": "text/html"})
+            return ids, page, post, await post({"files": [ids["accounts.csv"]], "decision": "APPROVE"}, "Domain SME"), \
+                await post({"decision": "APPROVE"}), await post({"files": [ids["accounts.csv"]], "decision": "REJECT"}), \
+                await post({"files": [ids["accounts.csv"], ids["households.csv"], ids["links.csv"]], "decision": "APPROVE",
+                            "note::" + ids["accounts.csv"]: "custodian extract"})
+
+    ids, page, post, sme, none, no_reason, mixed = asyncio.run(run())
+    assert 'name="files"' in page and "Confirm selected" in page and "Reject selected" in page
+    assert "may+not+perform" in sme.headers["location"] and "error=" in none.headers["location"]
+    assert "error=" in no_reason.headers["location"] and "accounts.csv" in no_reason.headers["location"]  # names the file, not an id
+    loc = mixed.headers["location"]
+    assert "notice=1+confirmed" in loc and "2+not+changed" in loc  # partial success is reported, not hidden
+    assert "households.csv" in loc and "not+selected+in+Migration+Setup" in loc  # setup scoped Account only
+    assert "links.csv" in loc  # a link file needs its own disposition
+    records = {r["filename"]: r for fs in state.entity_source_files.values() for r in fs.values()}
+    assert records["accounts.csv"]["inference_approval_status"] == "APPROVED"
+    assert records["accounts.csv"]["inference_review"]["comments"] == "custodian extract"
+    assert records["households.csv"]["inference_approval_status"] != "APPROVED"
+
+
+def test_source_review_lets_the_reviewer_change_the_canonical_field_and_type_a_registered_rule(tmp_path, monkeypatch):
+    import sqlite3
+
+    import httpx
+
+    app_module, session_id, state = _setup_client(tmp_path, monkeypatch, "srcedit")
+    assert _post_setup(app_module, session_id).status_code == 303
+    active = state.questionnaire_data["migration_id"]
+    conn = sqlite3.connect(tmp_path / "srcedit.db")
+    for sid, src, canon in (("E-1", "ACCT_X", "ACCT_NUM"), ("E-2", "KIND_X", "REG_TYPE"), ("E-3", "NOTE_X", "REP_CODE"), ("E-4", "OTHER_X", "OPEN_DATE")):
+        conn.execute("INSERT INTO mapping_suggestions (suggestion_id, run_id, migration_id, entity_name, source_field, "
+                     "canonical_field, proposed_rule, confidence_score, status, created_utc) "
+                     "VALUES (?, 'R', ?, 'Account', ?, ?, 'DIRECT_COPY', 0.2, 'PENDING', '2026-01-01')", (sid, active, src, canon))
+    conn.commit()
+
+    async def post(data):
+        app_module.session_mgr.active_sessions[session_id]["role"] = "Migration Analyst"
+        transport = httpx.ASGITransport(app=app_module.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver", cookies={"session_id": session_id}) as client:
+            page = await client.get("/agent-pipeline")
+            res = await client.post("/api/mapping-suggestions/review-selected", data=data, follow_redirects=False, headers={"accept": "text/html"})
+            return page.text, res
+
+    page, bad_field = asyncio.run(post({"ids": ["E-1"], "decision": "APPROVED", "canonical::E-1": "NOT_A_FIELD"}))
+    assert 'name="canonical::E-1"' in page and 'name="rule::E-1"' in page and 'id="rule-options"' in page  # offered at any confidence
+    assert "not+a+canonical+Account+field" in bad_field.headers["location"]
+    _, bad_rule = asyncio.run(post({"ids": ["E-1"], "decision": "APPROVED", "rule::E-1": "x; DROP TABLE y"}))
+    assert "not+a+registered+transformation" in bad_rule.headers["location"]
+    status = lambda sid: conn.execute("SELECT status, canonical_field, proposed_rule, review_comments FROM mapping_suggestions WHERE suggestion_id = ?", (sid,)).fetchone()
+    assert status("E-1")[0] == "PENDING"  # nothing half-applied
+    _, ok = asyncio.run(post({"ids": ["E-2", "E-3"], "decision": "APPROVED", "canonical::E-2": "BALANCE", "rule::E-2": "uppercase", "note::E-2": "it is a balance"}))
+    assert "notice=2+approved" in ok.headers["location"]
+    st = status("E-2")
+    assert st[0] == "APPROVED" and st[1] == "BALANCE" and st[2] == "UPPERCASE" and st[3].startswith("Canonical field changed from REG_TYPE to BALANCE.")
+    mapped = dict(conn.execute("SELECT source_field, canonical_field FROM canonical_mappings WHERE is_confirmed = 1").fetchall())
+    assert mapped["KIND_X"] == "BALANCE" and mapped["NOTE_X"] == "REP_CODE"
+    conn.close()
+
+
+def test_answered_information_requests_no_longer_hold_the_mapping_stage_open(tmp_path, monkeypatch):
+    import sqlite3
+    app_module, session_id, state = _setup_client(tmp_path, monkeypatch, "rfianswered")
+    assert _post_setup(app_module, session_id).status_code == 303
+    active = state.questionnaire_data["migration_id"]
+    conn = sqlite3.connect(tmp_path / "rfianswered.db")
+    for rid, status in (("RFI-A", "OPEN"), ("RFI-B", "ANSWERED"), ("RFI-C", "RESOLVED")):
+        conn.execute("INSERT INTO mapping_information_requests (request_id, migration_id, entity_name, canonical_field, status, question, created_utc) "
+                     "VALUES (?, ?, 'Account', ?, ?, 'q', '2026-01-01')", (rid, active, "F_" + rid, status))
+    conn.commit()
+    conn.close()
+    assert app_module.workflow_progress()["rfi_open"] == 1  # only the unanswered one; the header and the bulk-approval check already agree
