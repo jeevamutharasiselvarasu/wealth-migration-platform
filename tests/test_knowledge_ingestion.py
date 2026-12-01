@@ -273,7 +273,27 @@ def test_a_page_a_page_with_children_or_a_space_is_imported_only_from_allowed_sp
     assert len(cut["pages"]) == 2 and cut["truncated"]  # stopped at the page cap
 
 
+def test_a_listing_that_returns_fewer_results_than_asked_for_is_followed_to_the_end(conn, monkeypatch):
+    """Confluence may cap a listing below the requested 50 when bodies are expanded: a short page must not be taken for the last one."""
+    monkeypatch.setenv("CONFLUENCE_API_TOKEN", "tok")
+    ks.save_config(conn, "Admin", {**GOOD, "page_cap": "100"})
+    conn.execute("UPDATE confluence_connection SET status = 'CONNECTED'")
+    rows = [{"id": str(i), "title": f"P{i}", "space": {"key": "DATA"}, "version": {"number": 1}, "body": {"storage": {"value": f"<p>text {i}</p>"}}} for i in range(1, 61)]
+    seen = []
+
+    def capped(url, params, auth, email, token):
+        assert url.endswith("/content")
+        seen.append(params["start"])
+        chunk = rows[params["start"]:params["start"] + 25]  # never more than 25, whatever limit was asked for
+        more = params["start"] + len(chunk) < len(rows)
+        return {"results": chunk, "_links": ({"next": "/rest/api/content?next"} if more else {})}
+    got = ks.fetch_pages(conn, "https://acme.atlassian.net/wiki/spaces/DATA/overview", "space", capped)
+    assert len(got["pages"]) == 60 and not got["truncated"] and seen == [0, 25, 50]
+
+
 def test_confluence_refuses_until_an_admin_has_connected_it(conn):
+
+
     with pytest.raises(ks.SourceError, match="Ask a Platform Admin to connect it"):
         ks.fetch_pages(conn, "https://acme.atlassian.net/wiki/pages/1", "page")
 
