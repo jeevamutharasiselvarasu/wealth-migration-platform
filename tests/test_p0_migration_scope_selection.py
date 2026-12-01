@@ -4,12 +4,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_migration_setup_exposes_only_the_three_p0_entity_scope_options():
+def test_migration_setup_builds_the_entity_scope_options_from_the_target_model():
     template = (ROOT / "ui" / "templates" / "migration_setup.html").read_text(encoding="utf-8")
     assert 'name="entities"' in template
-    assert "Account" in template and "Household" in template and "Client" in template
-    assert "CoreCap" in template
-    assert "Simplicity" in template
+    assert "for c in target_choices" in template  # the choices come from the confirmed target model, not fixed text
+    assert "c.selectable" in template and "chosen_targets" in template
 
 
 def test_setup_requires_at_least_one_selected_entity_and_marks_others_out_of_scope():
@@ -50,7 +49,6 @@ def test_dashboard_renders_only_entities_selected_in_migration_setup():
 def test_platform_knowledge_is_not_stored_under_demo_data_or_registered_as_migration_input():
     manifest = (ROOT / "tests" / "fixtures" / "sample_migration.json").read_text(encoding="utf-8")
     app = (ROOT / "ui" / "app.py").read_text(encoding="utf-8")
-    setup = (ROOT / "ui" / "templates" / "migration_setup.html").read_text(encoding="utf-8")
     assert (ROOT / "platform_knowledge" / "canonical_contract.md").exists()
     assert (ROOT / "platform_knowledge" / "source_mapping_notes.md").exists()
     assert not (ROOT / "tests" / "fixtures" / "knowledge" / "canonical_contract.md").exists()
@@ -58,6 +56,4 @@ def test_platform_knowledge_is_not_stored_under_demo_data_or_registered_as_migra
     assert '"knowledge_files"' not in manifest
     assert 'platform_knowledge/canonical_contract.md' in manifest
     assert 'platform_knowledge/source_mapping_notes.md' in manifest
-    assert 'platform_knowledge/canonical_contract.md' in setup
-    assert 'platform_knowledge/source_mapping_notes.md' in setup
     assert 'for item in manifest.get("knowledge_files", [])' not in app

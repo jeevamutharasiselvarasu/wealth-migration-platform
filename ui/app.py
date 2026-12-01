@@ -2293,9 +2293,9 @@ async def decide_wave_exception(request: Request, exception_id: str, decision: s
 
 
 @app.get("/validation-rules", response_class=HTMLResponse)
-async def validation_rules_page(request: Request, error: str = "", notice: str = ""):
-    """Stage 10: the scenarios that extend the validation run, defined after the data plane has executed."""
-    return _validation_stage_view(request, "rules", error, notice)
+async def validation_rules_page(request: Request, error: str = "", notice: str = "", part: str = ""):
+    """Stage 10: part 1 is the staged target validation (waves, rules, predefined checks, scenarios); part 2 (?part=live) is the live promotion and validation."""
+    return _validation_stage_view(request, "rules", error, notice, "live" if part == "live" else "staged")
 
 
 @app.get("/execution", response_class=HTMLResponse)
@@ -2345,7 +2345,7 @@ def _stage_data_plane(migration_id: str, view: str) -> Dict[str, Any]:
     return dp
 
 
-def _validation_stage_view(request: Request, view: str, error: str, notice: str):
+def _validation_stage_view(request: Request, view: str, error: str, notice: str, part: str = "staged"):
     user = get_current_user(request)
     migration_id = state_store.questionnaire_data.get("migration_id", "UNCONFIGURED")
     conn = get_db_connection()
@@ -2472,6 +2472,7 @@ def _validation_stage_view(request: Request, view: str, error: str, notice: str)
             "scenarios": scenarios, "check_types": validation_scenarios.CHECK_TYPES, "exec_runs": runs, "recs_by_run": recs_by_run, "has_package": has_package,
             "exceptions": {e["check_ref"]: e for e in exceptions}, "can_decide_exception": user["role"] in APPROVAL_ROLES, "can_review_failures": user["role"] in APPROVAL_ROLES,
             "current_user_name": user["name"],
+            "part": part,
             "dp": (_dp := _stage_data_plane(str(migration_id), view)),
             "wave_exceptions": _wave_exceptions(str(migration_id), _dp),
             "validation_rules": rules_list, "rule_patterns": validation_rules.PATTERNS,
@@ -7388,7 +7389,8 @@ def _data_plane_state(migration_id: str, refresh_runs: bool = False) -> Dict[str
 
 def _dp_redirect(page: str, key: str, message: str):
     anchor = {"/publish-artifacts": "#data-plane", "/execution": "#start-run", "/validation-rules": "#promotion"}.get(page, "")
-    return RedirectResponse(url=f"{page}?{key}=" + quote_plus(message) + anchor, status_code=status.HTTP_303_SEE_OTHER)
+    part = "&part=live" if page == "/validation-rules" else ""  # promotion and live validation are the second part of stage 10
+    return RedirectResponse(url=f"{page}?{key}=" + quote_plus(message) + part + anchor, status_code=status.HTTP_303_SEE_OTHER)
 
 
 @app.post("/api/live-target")

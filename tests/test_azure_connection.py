@@ -114,7 +114,7 @@ def test_source_container_is_optional_but_validated_and_old_tables_gain_the_colu
 
 def test_column_migration_uses_the_portable_helper_not_sqlite_pragma():
     import pathlib
-    src = pathlib.Path(az.__file__).read_text()
+    src = pathlib.Path(az.__file__).read_text(encoding="utf-8")
     assert "PRAGMA" not in src and "table_columns(" in src  # the live app runs on Postgres, where PRAGMA is a syntax error
 
 
@@ -142,10 +142,10 @@ def test_factory_details_save_without_tenant_and_client_but_the_sign_in_test_ask
 def test_storage_buttons_are_separate_and_github_has_its_own_page():
     import pathlib
     root = pathlib.Path(__file__).resolve().parent.parent
-    page = (root / "ui/templates/azure_setup.html").read_text()
+    page = (root / "ui/templates/azure_setup.html").read_text(encoding="utf-8")
     assert 'formaction="/api/blob/container"' in page and 'formaction="/api/blob/test"' in page and 'formaction="/api/blob/layout"' in page
     assert 'id="git"' not in page and "/api/git/" not in page  # source control is not part of the Azure page
-    assert "/api/git/connection" in (root / "ui/templates/github_setup.html").read_text()
+    assert "/api/git/connection" in (root / "ui/templates/github_setup.html").read_text(encoding="utf-8")
     from ui import role_policy
     for path in ("/api/blob/container", "/api/blob/test", "/api/blob/layout"):
         assert role_policy.allowed_roles_for("POST", path) == role_policy.PLATFORM_ROLES
