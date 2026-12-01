@@ -12,6 +12,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, quote_plus, urlencode, urlparse
 from typing import Dict, Any, List, Optional
+from control_plane import env_file as _env_file
+_env_file.load_default_unless_testing()  # Option B (no Docker) does not get .env from docker-compose
 from fastapi import FastAPI, Request, Form, File, UploadFile, HTTPException, status
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, FileResponse, Response
 from fastapi.staticfiles import StaticFiles

@@ -74,6 +74,19 @@ python -m uvicorn ui.app:app --reload --port 8000
 
 Or double-click `run_local.bat`. Open http://127.0.0.1:8000. Data is kept in `App_Data/` (SQLite). Set `DATABASE_URL` first to use PostgreSQL. Templates are cached by the running server, so restart it to see template edits.
 
+Option B reads the repo-root `.env` at startup (copy `.env.example` to `.env`). Variables already set in your shell win; set `XODUS_LOAD_DOTENV=0` to turn this off. Restart the server after editing `.env`. Names only, never commit or share values:
+
+| Variable | Needed for |
+|---|---|
+| `XODUS_BOOTSTRAP_ADMIN_EMAIL` | Account that becomes Platform Admin |
+| `XODUS_SEED_DEMO` | Load demo data (`1`) |
+| `POSTGRES_PASSWORD` | Docker/PostgreSQL only |
+| `CONFLUENCE_EMAIL`, `CONFLUENCE_API_TOKEN`, `CONFLUENCE_ALLOWED_HOSTS` | Optional Confluence import |
+| `AZURE_CLIENT_SECRET` | Data Factory service principal |
+| `GITHUB_ADF_TOKEN` | Publishing the ADF package to GitHub (stage 08) |
+| `SQL_TARGET_USERNAME`, `SQL_TARGET_PASSWORD` | Live SQL target |
+| `AZURE_BLOB_CONNECTION_STRING` | Azure Blob data lake |
+
 ### First sign-in
 
 1. Open `/register` and register with the bootstrap admin email; that account becomes the Platform Admin.
