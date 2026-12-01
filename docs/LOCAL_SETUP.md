@@ -66,6 +66,7 @@ Never put passwords, tokens or connection strings in chat, documents or git. Ref
 Without these the app still runs, but stages 07 to 10 (pipeline package, Data Factory, batch, promotion) cannot run for real.
 
 1. Put the secret values in your `.env` (names only, never values, in anything you share): `AZURE_CLIENT_SECRET`, `GITHUB_ADF_TOKEN`, `SQL_TARGET_USERNAME`, `SQL_TARGET_PASSWORD`, `AZURE_BLOB_CONNECTION_STRING`. To run the app on the shared XODUS Azure SQL database instead of local PostgreSQL, set `XODUS_DATABASE_URL`.
+   Option B reads the repo-root `.env` at startup (existing shell variables win; set `XODUS_LOAD_DOTENV=0` to turn it off). Restart the server after editing `.env`. Docker passes `.env` in through docker-compose.
 2. Enter the IDs (tenant, subscription, factory, storage account, repository) in **Setup, Azure connection** in the app.
 3. Add your machine's public IP to the Azure SQL firewall; the app cannot reach the database until you do, and a VPN changes the IP.
 
