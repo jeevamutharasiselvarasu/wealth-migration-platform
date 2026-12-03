@@ -3505,6 +3505,46 @@ async def configure_target_azure_sql(request: Request, owner: str = Form(""), sc
     return _target_setup_redirect("notice", cfg["connection_detail"] + " Next: infer the target system.")
 
 
+@app.post("/api/target-system/import-schema-file")
+async def import_target_schema_file(request: Request, owner: str = Form(""), scope_tables: str = Form(""), file: UploadFile = File(...)):
+    """One-time setup, step 1 (no database access from here): build the target model from an INFORMATION_SCHEMA export or a CREATE TABLE script."""
+    user = get_current_user(request)
+    raw = await file.read(target_connector.MAX_BYTES + 1)
+    conn = get_db_connection()
+    try:
+        try:
+            cfg = target_connector.configure_from_file(conn, user["name"], owner, [t for t in re.split(r"[,\s]+", scope_tables) if t], file.filename or "", raw)
+        except ValueError as exc:
+            return _target_setup_redirect("error", str(exc))
+        conn.commit()
+    finally:
+        conn.close()
+    _target_setup_audit("TARGET_SCHEMA_FILE_IMPORTED", user, {"file": cfg["schema_file"]["filename"], "sha256": cfg["schema_file"]["sha256"], "status": cfg["status"]})
+    if cfg["status"] != "CONNECTED":
+        return _target_setup_redirect("error", cfg["connection_detail"])
+    return _target_setup_redirect("notice", cfg["connection_detail"] + " Next: infer the target system.")
+
+
+@app.post("/api/target-system/verify-schema-file")
+async def verify_target_schema_file(request: Request):
+    """Once the live database is reachable: compare the imported schema with the live catalog (read-only) and record the result."""
+    user = get_current_user(request)
+    conn = get_db_connection()
+    try:
+        try:
+            cfg = target_connector.verify_against_live(conn, user["name"])
+        except ValueError as exc:
+            return _target_setup_redirect("error", str(exc))
+        conn.commit()
+    finally:
+        conn.close()
+    result = cfg["schema_file"]["verify"]
+    _target_setup_audit("TARGET_SCHEMA_FILE_VERIFIED", user, {"matches": result["matches"]})
+    return _target_setup_redirect("notice" if result["matches"] else "error",
+                                  "The schema file matches the live database." if result["matches"]
+                                  else "The schema file differs from the live database; see the differences below and import a corrected file.")
+
+
 @app.post("/api/target-system/infer")
 async def infer_target_system(request: Request):
     """One-time setup, step 2: read the target's schema and infer entities and fields (a proposal, not a decision)."""
@@ -3882,7 +3922,7 @@ def _write_canonical_stage(migration_id: str):
                     data = file_store.read_bytes(r["stored_path"])
         if data is None:
             try:
-                data = blob_source.read_blob(_blob_container(), blob_source.source_prefix(_source_firm()) + name)
+                data = blob_source.read_blob(_landing_container(), _raw_prefix() + name)
             except Exception:
                 return None, f"The lookup file {name} was not found in the migration files or in raw storage.", rec
         try:
@@ -5313,13 +5353,35 @@ def _blob_container() -> str:
     return str(setup.get("blob_container") or "").strip() or os.environ.get("AZURE_BLOB_SOURCE_CONTAINER", "")
 
 
+def _sample_container() -> str:
+    """Where the sample files for discovery live: the container named under Source storage. With a landing container set it holds only samples."""
+    return _blob_container()
+
+
+def _landing_container() -> str:
+    """Where the real source files arrive: the data platform's landing container when one is named, else the one container."""
+    setup = state_store.questionnaire_data.get("migration_setup", {})
+    return str(setup.get("landing_container") or "").strip() or _blob_container()
+
+
+def _landing_split() -> bool:
+    """True when the real files come from a landing container of their own: XODUS then creates folders only for the samples."""
+    return bool(str(state_store.questionnaire_data.get("migration_setup", {}).get("landing_container") or "").strip())
+
+
+def _raw_prefix() -> str:
+    """The folder the pipeline loads real files from (a landing folder the admin named, else raw/<firm>/)."""
+    setup = state_store.questionnaire_data.get("migration_setup", {})
+    return blob_source.source_prefix(_source_firm(), str(setup.get("landing_folder") or "") if _landing_split() else "")
+
+
 def _source_firm() -> str:
     return str(state_store.questionnaire_data.get("migration_setup", {}).get("source_firm") or "")
 
 
 def _blob_panel(with_files: bool = True) -> dict:
     """Status, folder tree and the sample-raw/<firm>/ listing (the sample files stage 01 loads) for pages that show blob storage."""
-    container, firm = _blob_container(), _source_firm()
+    container, firm = _sample_container(), _source_firm()
     st = blob_source.status(container)
     prefix = blob_source.sample_prefix(firm)
     st.update({"container": container, "firm_folder": prefix, "blobs": [], "tree": [], "layout_ready": False, "zones": blob_source.ZONES})
@@ -5327,7 +5389,7 @@ def _blob_panel(with_files: bool = True) -> dict:
         try:
             st["tree"] = blob_source.tree(container, folders_only=True)
             have = {r["path"] for r in st["tree"] if r["kind"] == "folder"}
-            st["layout_ready"] = all(p in have for p in blob_source.layout_prefixes(firm))
+            st["layout_ready"] = all(p in have for p in blob_source.layout_prefixes(firm, _landing_split()))
             if with_files:
                 recs = [rec for group in getattr(state_store, "entity_source_files", {}).values() for rec in group.values()]
                 by_name: Dict[str, set] = {}
@@ -5345,17 +5407,42 @@ def _blob_panel(with_files: bool = True) -> dict:
                 st["blobs"] = blobs
         except Exception as exc:
             st["detail"] = f"Could not read the container: {type(exc).__name__}"
+    st["landing"] = _landing_status() if st["reachable"] else None
+    saved = state_store.questionnaire_data.get("migration_setup", {})
+    st["sample_container"], st["landing_split"] = container, _landing_split()
+    st["landing_container_saved"], st["landing_folder_saved"] = str(saved.get("landing_container") or ""), str(saved.get("landing_folder") or "")
     return st
+
+
+def _landing_status() -> Optional[dict]:
+    """Read-only look at the landing container when real files come from one: does it exist and how many source files wait in the folder."""
+    if not _landing_split():
+        return None
+    container, prefix = _landing_container(), _raw_prefix()
+    out = {"container": container, "folder": prefix, "exists": False, "files": 0, "detail": ""}
+    try:
+        out["exists"] = blob_source.status(container)["container_exists"]
+        if out["exists"]:
+            out["files"] = len(blob_source.list_source_blobs(container, prefix=prefix))
+            if not out["files"]:
+                out["detail"] = f"No source files in {prefix} yet."
+        else:
+            out["detail"] = f"Container '{container}' does not exist."
+    except Exception as exc:
+        out["detail"] = f"Could not read the landing container: {type(exc).__name__}"
+    return out
 
 
 def _blob_back(key: str, msg: str):
     return RedirectResponse(url="/azure-setup?" + urlencode({key: msg}) + "#storage", status_code=status.HTTP_303_SEE_OTHER)
 
 
-def _remember_container(user, container: str) -> None:
-    """Keep the container name with the migration setup; published like the other setup fields so it survives a restart."""
+def _remember_container(user, container: str, **extra: str) -> None:
+    """Keep the container name (and, when given, the landing container and folder) with the migration setup; published like the other setup
+    fields so it survives a restart."""
     setup = state_store.questionnaire_data.setdefault("migration_setup", {})
     setup["blob_container"] = container
+    setup.update(extra)
     migration_id = str(state_store.questionnaire_data.get("migration_id", "MIG-UNCONFIGURED"))
     publish_event("MIGRATION_CONTEXT_UPDATED", migration_id, "migration", migration_id, {
         "migration_id": migration_id, "firm_name": setup.get("migration_name", ""), "migration_name": setup.get("migration_name", ""),
@@ -5374,6 +5461,26 @@ async def save_blob_container(request: Request, container: str = Form("")):
     return _blob_back("notice", f"Container name '{container}' saved. Test it next, then create the folders.")
 
 
+@app.post("/api/blob/landing")
+async def save_blob_landing(request: Request, landing_container: str = Form(""), landing_folder: str = Form("")):
+    """Save where the real source files arrive: the data platform's landing container and the folder in it. Nothing is created or contacted;
+    XODUS only reads from landing. A blank container goes back to the single-container layout."""
+    user = get_current_user(request)
+    container = landing_container.strip().lower()
+    if container and not blob_source.NAME_OK.match(container):
+        return _blob_back("error", "Container names use lowercase letters, digits and '-' (3 to 63 characters).")
+    try:
+        folder = blob_source.clean_folder(landing_folder) if container else ""
+    except ValueError as exc:
+        return _blob_back("error", str(exc))
+    _remember_container(user, _blob_container(), landing_container=container, landing_folder=folder)
+    state_store.audit_log.append({"event": "BLOB_LANDING_SAVED", "actor": user["name"], "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                                  "details": {"landing_container": container, "landing_folder": folder}})
+    if not container:
+        return _blob_back("notice", "Real files come from the single container again (raw/<firm>/).")
+    return _blob_back("notice", f"Real files are read from {container}/{folder + '/' if folder else ''} (read-only). Test it next.")
+
+
 @app.post("/api/blob/test")
 async def test_blob_storage(request: Request):
     """Read-only: can the server reach the storage account, does the container exist and are the raw/stage/curated folders in place."""
@@ -5384,7 +5491,13 @@ async def test_blob_storage(request: Request):
     if not st["container_exists"]:
         return _blob_back("error", f"Storage account {st['account']} is reachable, but container '{st['container']}' does not exist. Use 'Create folders' to create it.")
     if not st["layout_ready"]:
-        return _blob_back("error", f"Container '{st['container']}' exists but the raw/stage/curated folders are not all in place. Use 'Create folders'.")
+        return _blob_back("error", f"Container '{st['container']}' exists but the {'sample' if st.get('landing_split') else 'raw/stage/curated'} folders are not all in place. Use 'Create folders'.")
+    land = st.get("landing")
+    if land and not land["exists"]:
+        return _blob_back("error", f"Sample container '{st['container']}' is ready, but landing container '{land['container']}' does not exist. XODUS does not create it; ask the data platform team.")
+    if land:
+        return _blob_back("notice", f"Storage account {st['account']} reachable; sample container '{st['container']}' is ready and landing {land['container']}/{land['folder']} holds {land['files']} source file(s)."
+                          + (f" {land['detail']}" if land["detail"] else ""))
     return _blob_back("notice", f"Storage account {st['account']} reachable; container '{st['container']}' and its folders are in place.")
 
 
@@ -5394,7 +5507,7 @@ async def create_blob_layout(request: Request, container: str = Form("")):
     user = get_current_user(request)
     container = container.strip().lower()
     try:
-        res = blob_source.ensure_layout(container, _source_firm())
+        res = blob_source.ensure_layout(container, _source_firm(), samples_only=_landing_split())
     except Exception as exc:
         return _blob_back("error", str(exc)[:300])
     _remember_container(user, container)
@@ -7312,7 +7425,7 @@ def _xodus_package_inputs(migration_id: str):
             if rec:
                 files[parent] = list(rec.get("columns") or [])
     raw_files = [{"file_name": n, "columns": c} for n, c in sorted(files.items())]
-    env = {"container": _blob_container(), "rawFolder": blob_source.source_prefix(_source_firm()), "liveSchema": (live or {}).get("schema_name") or "simplicity"}
+    env = {"container": _landing_container(), "rawFolder": _raw_prefix(), "liveSchema": (live or {}).get("schema_name") or "simplicity"}
     return spec, approved, rules, entities, raw_files, _load_order(list(entities)), env
 
 

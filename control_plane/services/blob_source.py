@@ -25,9 +25,19 @@ def firm_folder(source_firm: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", (source_firm or "").lower()).strip("-") or "source"
 
 
-def source_prefix(source_firm: str) -> str:
-    """Where the source firm's real data is dropped: raw/<firm>/. The pipeline loads from here."""
-    return f"raw/{firm_folder(source_firm)}/"
+def clean_folder(folder: str) -> str:
+    """A folder path inside a container, as typed by an admin: slashes trimmed, no '..', no odd characters. '' means none."""
+    parts = [p for p in re.split(r"[/\\]+", str(folder or "").strip()) if p]
+    if any(p in (".", "..") or not re.match(r"^[A-Za-z0-9][A-Za-z0-9 _.=-]{0,99}$", p) for p in parts):
+        raise ValueError("A folder path uses letters, digits, space, '-', '_', '.' and '=' between '/' (no '..').")
+    return "/".join(parts)
+
+
+def source_prefix(source_firm: str, landing_folder: str = "") -> str:
+    """Where the source firm's real data is dropped. In a landing container the admin names the folder (landing_folder); otherwise raw/<firm>/
+    in the one container. The pipeline loads from here."""
+    folder = clean_folder(landing_folder)
+    return f"{folder}/" if folder else f"raw/{firm_folder(source_firm)}/"
 
 
 def sample_prefix(source_firm: str) -> str:
@@ -35,7 +45,11 @@ def sample_prefix(source_firm: str) -> str:
     return f"sample-raw/{firm_folder(source_firm)}/"
 
 
-def layout_prefixes(source_firm: str) -> List[str]:
+def layout_prefixes(source_firm: str, samples_only: bool = False) -> List[str]:
+    """The folders XODUS creates. With real data in its own landing container (samples_only), only the sample folders are created: XODUS never
+    creates folders in landing, staging or curated, which belong to the data platform."""
+    if samples_only:
+        return ["sample-raw/", sample_prefix(source_firm)]
     return [f"{z}/" for z in ZONES] + [sample_prefix(source_firm), source_prefix(source_firm)]
 
 
@@ -106,7 +120,7 @@ def explain_error(exc: Exception) -> str:
     return f"Cannot reach blob storage ({', '.join(bits)})" + (f": {hint}." if hint else ".")
 
 
-def ensure_layout(container: str, source_firm: str, conn_str: Optional[str] = None) -> Dict[str, Any]:
+def ensure_layout(container: str, source_firm: str, conn_str: Optional[str] = None, samples_only: bool = False) -> Dict[str, Any]:
     """Create the container if needed and the sample-raw/raw/stage/curated folders plus sample-raw/<firm>/ and raw/<firm>/.
     Safe to run again; never deletes anything."""
     if not NAME_OK.match(container or ""):
@@ -118,7 +132,7 @@ def ensure_layout(container: str, source_firm: str, conn_str: Optional[str] = No
         created_container = True
     existing = {b.name for b in cc.list_blobs()}
     created = []
-    for prefix in layout_prefixes(source_firm):
+    for prefix in layout_prefixes(source_firm, samples_only):
         marker = prefix + MARKER
         if marker not in existing:
             cc.upload_blob(marker, b"", overwrite=False)

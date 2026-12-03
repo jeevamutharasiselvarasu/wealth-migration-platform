@@ -303,3 +303,41 @@ def test_a_file_decided_out_of_scope_no_longer_counts_as_pending(monkeypatch):
     monkeypatch.setattr(app_module, "state_store", store)
     p = app_module.workflow_progress()
     assert p["files_total"] == 2 and p["files_pending"] == 0
+
+
+def test_a_landing_folder_names_where_real_files_are_read_and_blank_keeps_the_old_layout():
+    assert bs.source_prefix("CoreCap", "simplicity/accounts/") == "simplicity/accounts/"
+    assert bs.source_prefix("CoreCap", r"\landing\in" + "\\") == "landing/in/"
+    assert bs.source_prefix("CoreCap", "") == "raw/corecap/" and bs.source_prefix("CoreCap") == "raw/corecap/"
+    for bad in ("../x", "a/../b", "a/<b>", "/./x"):
+        with pytest.raises(ValueError):
+            bs.source_prefix("CoreCap", bad)
+
+
+def test_with_a_landing_container_only_the_sample_folders_are_created(monkeypatch):
+    fc = _fake_service(monkeypatch)
+    res = bs.ensure_layout("xodus-samples", "CoreCap", samples_only=True)
+    assert set(res["folders_created"]) == {"sample-raw/", "sample-raw/corecap/"}
+    assert not any(n.startswith(("raw/", "stage/", "curated/")) for n in fc.blobs)
+
+
+def test_landing_settings_are_saved_without_creating_anything_and_are_platform_admin_only(monkeypatch):
+    from ui import app as app_module
+    assert allowed_roles_for("POST", "/api/blob/landing") == allowed_roles_for("POST", "/api/blob/container")
+    monkeypatch.setattr(app_module, "publish_event", lambda *a, **k: None)
+    monkeypatch.setitem(app_module.state_store.questionnaire_data, "migration_setup", {"source_firm": "CoreCap", "blob_container": "xodus-samples"})
+    app_module.session_mgr.active_sessions["sid"] = {"role": "Platform Admin", "name": "Pat", "email": "p@b.c"}
+
+    async def post(data):
+        t = httpx.ASGITransport(app=app_module.app)
+        async with httpx.AsyncClient(transport=t, base_url="http://testserver", cookies={"session_id": "sid"}) as c:
+            return await c.post("/api/blob/landing", data=data, follow_redirects=False)
+    r = asyncio.run(post({"landing_container": "landing", "landing_folder": "simplicity/accounts"}))
+    setup = app_module.state_store.questionnaire_data["migration_setup"]
+    assert r.status_code == 303 and setup["landing_container"] == "landing" and setup["landing_folder"] == "simplicity/accounts"
+    assert app_module._landing_split() and app_module._landing_container() == "landing" and app_module._raw_prefix() == "simplicity/accounts/"
+    assert app_module._sample_container() == "xodus-samples"
+    bad = asyncio.run(post({"landing_container": "landing", "landing_folder": "../x"}))
+    assert "error=" in bad.headers["location"] and setup["landing_folder"] == "simplicity/accounts"
+    asyncio.run(post({"landing_container": "", "landing_folder": ""}))
+    assert not app_module._landing_split() and app_module._raw_prefix() == "raw/corecap/" and app_module._landing_container() == "xodus-samples"

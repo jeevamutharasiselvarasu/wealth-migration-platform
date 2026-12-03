@@ -41,7 +41,7 @@ ADMIN_VIEW_PREFIXES = (
     "/migrations", "/migration-setup",  # the workspace list and setup (configuration only, read-only), never the data inside a workspace
     "/azure-setup", "/github-setup", "/target-setup", "/admin/users", "/governance", "/tenant", "/models",
     "/platform-knowledge", "/api/platform-knowledge", "/canonical-changes", "/canonical-model", "/api/canonical-model", "/api/admin", "/api/azure", "/api/git", "/api/sql-target",
-    "/api/users", "/api/target-system", "/api/blob/layout", "/api/blob/container",
+    "/api/users", "/api/target-system", "/api/blob/layout", "/api/blob/container", "/api/blob/landing",
 )
 
 
@@ -107,7 +107,7 @@ POST_POLICY = [
     (r"^/api/entities/upload-sample-file$", DISCOVERY_ROLES),
     (r"^/api/blob/load$", DISCOVERY_ROLES),
     (r"^/api/blob/layout$", PLATFORM_ROLES),
-    (r"^/api/blob/(container|test)$", PLATFORM_ROLES),
+    (r"^/api/blob/(container|landing|test)$", PLATFORM_ROLES),
     (r"^/api/entities/map-(uploaded-file|approved-files|mcl)$", DISCOVERY_ROLES),
     (r"^/api/pipeline/run$", DISCOVERY_ROLES),
     (r"^/api/entities/(confirm-(entity|inference)|review-selected)$", SCOPE_REVIEW_ROLES),
@@ -142,7 +142,7 @@ POST_POLICY = [
     (r"^/api/validation/scenarios/[^/]+/retire$", VALIDATION_ROLES),
     (r"^/api/validation/exceptions$", VALIDATION_ROLES),
     (r"^/api/validation/exceptions/[^/]+/decision$", APPROVAL_ROLES),
-    (r"^/api/target-system/(configure|configure-azure-sql|infer|confirm|reopen|review-field|review-selected|review-all|move-table|schema)$", PLATFORM_ROLES),
+    (r"^/api/target-system/(configure|configure-azure-sql|import-schema-file|verify-schema-file|infer|confirm|reopen|review-field|review-selected|review-all|move-table|schema)$", PLATFORM_ROLES),
     (r"^/api/target-mapping/gaps/raise$", CHANGE_REQUEST_ROLES),
     (r"^/api/target-mapping/propose$", DISCOVERY_ROLES),
     (r"^/api/target-mapping/preview$", TARGET_PREVIEW_ROLES),

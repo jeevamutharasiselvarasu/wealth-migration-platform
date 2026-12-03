@@ -17,6 +17,7 @@ from control_plane.services import sql_target, target_inference
 ALLOWED_HOSTS = {"127.0.0.1", "localhost", "::1"}
 CONNECTOR_TYPE = "simulated-http"
 AZURE_SQL_TYPE = "azure-sql"
+FILE_TYPE = "schema-file"  # the schema came from an uploaded file because the database cannot be reached from here
 MAX_BYTES = 2_000_000
 
 _LEGACY_DDL = """
@@ -64,12 +65,20 @@ CREATE TABLE IF NOT EXISTS target_system_models (
 """
 
 
+_IMPORT_DDL = """
+CREATE TABLE IF NOT EXISTS target_schema_imports (
+    config_key TEXT PRIMARY KEY, filename TEXT NOT NULL, file_format TEXT NOT NULL, sha256 TEXT NOT NULL, schema_json TEXT NOT NULL,
+    imported_by TEXT NOT NULL, imported_utc TEXT NOT NULL, verified_utc TEXT, verified_by TEXT, verify_json TEXT
+)
+"""
+
 _COLUMNS = ("target_name", "connector_type", "endpoint", "scope_tables", "include_code_lists", "owner", "status", "connection_checked_utc",
             "connection_detail", "schema_hash", "inferred_model", "configured_by", "configured_utc", "inferred_utc", "confirmed_by", "confirmed_utc")
 
 
 def ensure_table(conn: sqlite3.Connection) -> None:
     conn.execute(_DDL)
+    conn.execute(_IMPORT_DDL)
 
 
 def _key(conn: sqlite3.Connection) -> str:
@@ -135,6 +144,10 @@ def get_config(conn: sqlite3.Connection) -> Optional[Dict[str, Any]]:
     cfg["scope_tables"] = json.loads(cfg["scope_tables"] or "[]")
     cfg["include_code_lists"] = bool(cfg["include_code_lists"])
     cfg["model"] = json.loads(cfg["inferred_model"]) if cfg.get("inferred_model") else None
+    cfg["offline"] = cfg["connector_type"] == FILE_TYPE
+    imp = conn.execute("SELECT filename, file_format, sha256, imported_by, imported_utc, verified_utc, verified_by, verify_json "
+                       "FROM target_schema_imports WHERE config_key = ?", (key,)).fetchone() if cfg["offline"] else None
+    cfg["schema_file"] = ({**dict(imp), "verify": json.loads(imp["verify_json"]) if imp["verify_json"] else None} if imp else None)
     return cfg
 
 
@@ -192,6 +205,56 @@ def configure_azure_sql(conn: sqlite3.Connection, actor: str, owner: str, scope_
     return test_connection(conn)
 
 
+def configure_from_file(conn: sqlite3.Connection, actor: str, owner: str, scope_tables: List[str], filename: str, raw: bytes) -> Dict[str, Any]:
+    """Use a schema file (INFORMATION_SCHEMA export or CREATE TABLE script) as the target system when the database cannot be reached from
+    here. The model is built from the file exactly as from a live read, but it is marked offline: it has not been checked against the real
+    database, and the deployment check and live promotion still read the live catalog, so a wrong file cannot get a batch promoted."""
+    from control_plane.services import schema_import
+    ensure_table(conn)
+    if is_confirmed(get_config(conn)):
+        raise ValueError("Target system setup is confirmed and locked. A Platform Admin must reopen it before it can be changed.")
+    key = _key(conn)
+    schema, info = schema_import.parse(filename, raw, key or None)
+    scope = sorted({s.strip().upper() for s in scope_tables if s.strip()})
+    name = str(filename or "schema file").replace("\\", "/").rsplit("/", 1)[-1][:100]
+    now = _now()
+    conn.execute("DELETE FROM target_system_models WHERE config_key = ?", (key,))
+    conn.execute(
+        "INSERT INTO target_system_models (config_key, target_name, connector_type, endpoint, scope_tables, include_code_lists, owner, "
+        "status, configured_by, configured_utc) VALUES (?, ?, ?, ?, ?, 0, ?, 'CONFIGURED', ?, ?)",
+        (key, "Simplicity", FILE_TYPE, f"schema-file://{info['sha256']}/{key}", json.dumps(scope), str(owner or "").strip(), actor, now))
+    conn.execute("DELETE FROM target_schema_imports WHERE config_key = ?", (key,))
+    conn.execute("INSERT INTO target_schema_imports (config_key, filename, file_format, sha256, schema_json, imported_by, imported_utc) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                 (key, name, info["format"], info["sha256"], json.dumps(schema), actor, now))
+    return test_connection(conn)
+
+
+def _imported_schema(conn: sqlite3.Connection) -> Dict[str, Any]:
+    row = conn.execute("SELECT schema_json FROM target_schema_imports WHERE config_key = ?", (_key(conn),)).fetchone()
+    if not row:
+        raise ValueError("No schema file is imported for this schema. Upload one first.")
+    return json.loads(row["schema_json"])
+
+
+def verify_against_live(conn: sqlite3.Connection, actor: str, connect=None) -> Dict[str, Any]:
+    """When the database becomes reachable: compare the imported schema with the live catalog and record the result. Read-only."""
+    from control_plane.services import live_target, schema_import
+    cfg = get_config(conn)
+    if not cfg or cfg["connector_type"] != FILE_TYPE:
+        raise ValueError("Only a target set up from a schema file needs this check.")
+    live = live_target.get_config(conn)
+    if not live:
+        raise ValueError("Save the live database settings on the Azure connection page first.")
+    live = {**live, "schema_name": _key(conn) or live["schema_name"]}
+    columns = live_target.read_columns(live, connect) if connect else live_target.read_columns(live)
+    if not columns:
+        raise ValueError(f"Signed in, but schema {live['schema_name']} has no tables to compare with.")
+    result = schema_import.diff_with_live(_imported_schema(conn), columns)
+    conn.execute("UPDATE target_schema_imports SET verified_utc = ?, verified_by = ?, verify_json = ? WHERE config_key = ?",
+                 (_now(), actor, json.dumps(result), _key(conn)))
+    return get_config(conn)
+
+
 def _live_source(conn: sqlite3.Connection, cfg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     """The live database (Simplicity) connection when the target endpoint was configured from it; None means the XODUS database."""
     from control_plane.services import live_target
@@ -220,6 +283,16 @@ def test_connection(conn: sqlite3.Connection) -> Dict[str, Any]:
         raise ValueError("Target system is not configured yet.")
     if is_confirmed(cfg):
         return cfg
+    if cfg["connector_type"] == FILE_TYPE:
+        try:
+            schema = _imported_schema(conn)
+            ok, detail = bool(schema["tables"]), (f"Read {len(schema['tables'])} table(s) from the schema file: " + ", ".join(t["name"] for t in schema["tables"][:8])
+                                                  + ("" if len(schema["tables"]) <= 8 else ", ...") + ". OFFLINE: not checked against the live database.")
+        except ValueError as exc:
+            ok, detail = False, str(exc)
+        conn.execute("UPDATE target_system_models SET status = ?, connection_checked_utc = ?, connection_detail = ?, "
+                     "inferred_model = NULL, schema_hash = NULL, inferred_utc = NULL WHERE config_key = ?", ("CONNECTED" if ok else "CONFIGURED", _now(), detail, _key(conn)))
+        return get_config(conn)
     if cfg["connector_type"] == AZURE_SQL_TYPE:
         live = _live_source(conn, cfg)
         if live:  # the live database (Simplicity) and the schema of this target: what is read when the model is inferred
@@ -260,7 +333,9 @@ def infer_model(conn: sqlite3.Connection, canonical: Dict[str, Dict[str, str]]) 
         raise ValueError("The target model is already confirmed.")
     if cfg["status"] not in {"CONNECTED", "INFERRED"}:
         raise ValueError("Test the connection successfully before inferring the target system.")
-    if cfg["connector_type"] == AZURE_SQL_TYPE:
+    if cfg["connector_type"] == FILE_TYPE:
+        schema = _imported_schema(conn)
+    elif cfg["connector_type"] == AZURE_SQL_TYPE:
         live = _live_source(conn, cfg)
         schema = sql_target.read_schema(conn, cfg=live) if live else sql_target.read_schema(conn)
     else:

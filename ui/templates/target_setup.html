@@ -39,12 +39,26 @@
         <button type="submit" class="btn p sm">Use the Azure SQL database as the target</button>
         <span class="text-[10px] text-[#5A6A88]">Reads the table and column list of the schema saved under Azure connection → Target database. Read-only; no row data.</span>
       </form>
+      <form action="/api/target-system/import-schema-file" method="post" enctype="multipart/form-data" class="mt-3 flex flex-wrap items-end gap-3" data-testid="target-schema-file">
+        <label class="field fl">Target owner / SME<input name="owner" value="{{ c.owner if c else '' }}" class="input"></label>
+        <label class="field fl">Schema file<input type="file" name="file" required accept=".csv,.json,.sql,.txt" class="input"></label>
+        <button type="submit" class="btn g sm">Import schema from a file</button>
+        <span class="text-[10px] text-[#5A6A88]">For when the database cannot be reached from here. Upload an INFORMATION_SCHEMA.COLUMNS export (CSV or JSON: TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, DATA_TYPE, IS_NULLABLE) or a CREATE TABLE script. Table and column names only; no row data.</span>
+      </form>
       <p class="mt-2 text-[10px] text-[#8A97B2]">No credentials are stored here: the SQL user name and password come from the server's .env (Azure connection, Target database).</p>
     {% else %}
       <p class="mt-3 text-xs font-bold text-amber-800">A Platform Admin must complete the one-time target setup before mapping can start.</p>
     {% endif %}
     {% if c and c.status != 'CONFIRMED' %}
       <p class="mt-3 text-[11px] text-[#41506B]">Connection: {{ c.connection_detail }}</p>
+      {% if c.offline %}<div class="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-900" data-testid="schema-file-offline">
+        <b>Offline schema.</b> Built from {{ c.schema_file.filename if c.schema_file else 'a file' }} ({{ c.schema_file.imported_by if c.schema_file else '' }}), not read from the database. The deployment check and live promotion still read the live catalog, so they stay blocked until the database is reachable.
+        {% if c.schema_file and c.schema_file.verify %}{% set v = c.schema_file.verify %}<p class="mt-1 font-bold {% if v.matches %}text-teal-800{% else %}text-red-700{% endif %}">Checked against the live database by {{ c.schema_file.verified_by }} on {{ c.schema_file.verified_utc[:10] }}: {% if v.matches %}matches.{% else %}differs.{% endif %}</p>
+          {% for k, label in [('missing_in_live','In the file, not in the database'),('missing_in_file','In the database, not in the file'),('type_differs','Type differs'),('nullability_differs','Nullability differs')] %}{% if v[k] %}<p class="mt-1"><b>{{ label }}:</b> {{ v[k][:12]|join(', ') }}{% if v[k]|length > 12 %} and {{ v[k]|length - 12 }} more{% endif %}</p>{% endif %}{% endfor %}
+        {% else %}<span> Not yet verified.</span>{% endif %}
+        {% if can_setup_target %}<form action="/api/target-system/verify-schema-file" method="post" class="mt-2"><button type="submit" class="btn g sm">Verify against the live database</button></form>{% endif %}
+      </div>{% endif %}
+
       {% if can_setup_target and c.status in ('CONNECTED','INFERRED') %}<form action="/api/target-system/infer" method="post" class="mt-2"><button type="submit" class="btn g sm">{% if c.status == 'INFERRED' %}Re-read &amp; infer again{% else %}Infer target system{% endif %}</button></form>{% endif %}
     {% endif %}
     {% if inferred %}
