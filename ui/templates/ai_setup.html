@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page" style="padding-block:0">
+  {% include "_setup_tabs.html" %}
+  {% if notice %}<div class="ins">{{ notice }}</div>{% endif %}
+  {% if error %}<div class="exc" style="background:var(--bad-bg);color:var(--bad);border-left-color:var(--bad)" role="alert">{{ error }}</div>{% endif %}
+  <div class="ph">
+    <div>
+      <div class="ey dm">Data migration · Setup</div>
+      <h1>AI model</h1>
+      <p>The language model the platform may call: Azure AI Foundry or the Anthropic API. The platform works without one; a model only drafts proposals that a person still approves.</p>
+    </div>
+  </div>
+  <section class="kpis" aria-label="AI model summary" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+    <div class="kpi"><small>Connection</small><b>{{ ai.status|default('Not set up')|title if ai else 'Not set up' }}</b><span>{{ (ai.provider_label ~ ' · ' ~ ai.deployment) if ai else 'no model saved' }}</span></div>
+    <div class="kpi"><small>API key</small><b>{{ 'Present' if ai and ai.key_present else 'Missing' }}</b><span>{{ ai.key_env_var if ai else 'set on the server' }}</span></div>
+    <div class="kpi"><small>Last tested</small><b>{{ ai.checked_utc[:10] if ai and ai.checked_utc else 'Never' }}</b><span>{{ (ai.latency_ms ~ ' ms') if ai and ai.latency_ms else ('last test did not reach the model' if ai and ai.checked_utc else 'no test yet') }}</span></div>
+  </section>
+  {% if not can_edit_azure %}<p class="fh">Read-only for {{ user_role }}. A Platform Admin sets up the AI model.</p>{% endif %}
+  <div class="sgrp"><section class="card" id="ai" data-testid="ai-connection">
+    <h3 class="sr-chips"><span class="chip {{ 'ok' if ai.status == 'CONNECTED' else 'ex' }}">{{ ai.status|default('Not set up') }}</span></h3>
+    <p class="fh">The API key is read from a server environment variable and is never typed, stored or shown here. Only field names, types and rule text may be sent to a model, never record values, and anything it drafts goes through the same checks and human approval. The test sends one fixed sentence and nothing from the platform.</p>
+    {% if ai %}<p class="fh">Key <span class="font-mono">{{ ai.key_env_var }}</span>: <strong>{{ 'present on the server' if ai.key_present else 'missing on the server' }}</strong>{% if ai.checked_utc %} · last tested {{ ai.checked_utc[:19] }}{% endif %}{% if ai.check_detail %} · {{ ai.check_detail }}{% endif %}</p>{% endif %}
+    <form action="/api/ai/connection" method="POST"><fieldset {% if not can_edit_azure %}disabled{% endif %} style="border:0;margin:0;padding:0;min-width:0">
+      <div class="two">
+        <div class="field"><label for="ai-provider">Provider</label><select id="ai-provider" class="input" name="provider">{% for k, label in providers.items() %}<option value="{{ k }}" {% if ai.provider == k %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="ai-deployment">Deployment (Foundry) or model (Anthropic)</label><input id="ai-deployment" class="input" name="deployment" value="{{ ai.deployment|default('') }}" required><span class="fh">Foundry: the deployment name you gave the model. Anthropic: the model name.</span></div>
+        <div class="field"><label for="ai-endpoint">Foundry endpoint</label><input id="ai-endpoint" class="input" name="endpoint" value="{{ ai.endpoint if ai and ai.provider == 'azure-foundry' else '' }}" placeholder="https://my-resource.openai.azure.com"><span class="fh">Foundry only. Anthropic uses api.anthropic.com.</span></div>
+        <div class="field"><label for="ai-version">API version</label><input id="ai-version" class="input" name="api_version" value="{{ ai.api_version if ai and ai.provider == 'azure-foundry' else default_api_version }}"><span class="fh">Foundry only.</span></div>
+        <div class="field"><label for="ai-env">API key environment variable</label><input id="ai-env" class="input" name="key_env_var" value="{{ ai.key_env_var|default('') }}" placeholder="AI_FOUNDRY_API_KEY or AI_ANTHROPIC_API_KEY" pattern="AI_[A-Z0-9_]+"><span class="fh">Name only, starting with AI_. Put the key value in the server's .env, never here.</span></div>
+      </div>
+      <button type="submit" class="btn p sm" style="margin-top:10px">Save AI model settings</button>
+    </fieldset></form>
+    {% if ai %}
+    <div class="flex flex-wrap gap-2 mt-2">
+      <form action="/api/ai/connection/test" method="POST"><fieldset {% if not can_edit_azure %}disabled{% endif %} style="border:0;margin:0;padding:0;min-width:0"><button type="submit" class="btn g sm" data-testid="ai-test">Test AI connection</button></fieldset></form>
+      <form action="/api/ai/connection/remove" method="POST" data-confirm="Remove the AI model settings? The platform keeps working without a model."><fieldset {% if not can_edit_azure %}disabled{% endif %} style="border:0;margin:0;padding:0;min-width:0"><button type="submit" class="btn g sm">Remove settings</button></fieldset></form>
+    </div>
+    {% endif %}
+  </section></div>
+</div>
+{% endblock %}

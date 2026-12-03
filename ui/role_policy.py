@@ -39,15 +39,15 @@ PLATFORM_KNOWLEDGE_ROLES: Set[str] = {ADMIN, SME}     # add/retire platform-leve
 ADMIN_VIEW_PREFIXES = (
     "/static", "/login", "/logout", "/register", "/healthz", "/persona-selection", "/suite", "/setup",
     "/migrations", "/migration-setup",  # the workspace list and setup (configuration only, read-only), never the data inside a workspace
-    "/azure-setup", "/github-setup", "/target-setup", "/admin/users", "/governance", "/tenant", "/models",
-    "/platform-knowledge", "/api/platform-knowledge", "/canonical-changes", "/canonical-model", "/api/canonical-model", "/api/admin", "/api/azure", "/api/git", "/api/sql-target",
+    "/azure-setup", "/github-setup", "/ai-setup", "/target-setup", "/admin/users", "/governance", "/tenant", "/models",
+    "/platform-knowledge", "/api/platform-knowledge", "/canonical-changes", "/canonical-model", "/api/canonical-model", "/api/admin", "/api/azure", "/api/git", "/api/ai", "/api/sql-target",
     "/api/users", "/api/target-system", "/api/blob/layout", "/api/blob/container", "/api/blob/landing",
 )
 
 
 # Platform setup pages only the Platform Admin opens. Migration users get what they need from these settings through
 # the migration setup (filled in from platform setup) and the stage pages, never the setup forms themselves.
-PLATFORM_ONLY_PAGES = ("/azure-setup", "/github-setup", "/target-setup")
+PLATFORM_ONLY_PAGES = ("/azure-setup", "/github-setup", "/ai-setup", "/target-setup")
 
 
 def platform_only_page(path: str) -> bool:
@@ -67,6 +67,7 @@ POST_POLICY = [
     (r"^/api/migration/setup$", SETUP_ROLES),
     (r"^/api/azure/connection(/test)?$", PLATFORM_ROLES),
     (r"^/api/git/connection(/test)?$", PLATFORM_ROLES),
+    (r"^/api/ai/connection(/test|/remove)?$", PLATFORM_ROLES),
     (r"^/api/sql-target(/test)?$", PLATFORM_ROLES),
     (r"^/api/live-target(/test)?$", PLATFORM_ROLES),
     (r"^/api/git/pull-request$", APPROVAL_ROLES),

@@ -26,7 +26,7 @@ from ui.role_policy import POST_POLICY, RUN_FAILURE_ROLES, PLATFORM_KNOWLEDGE_RO
 from ui.state import state_store
 from agents.discovery.schema_mapper_agent import SchemaMapperAgent
 from control_plane import file_store
-from control_plane.services import sql_package, gap_recommender, user_registry, adf_simulator, artifact_store, execution_simulator, package_contract, cross_file, adf_package, azure_simulated, activity_feed, canonical_overlay, migration_validation, validation_scenarios, rule_inference, rule_suggestions, drift_detection, signoff_evidence, target_connector, target_inference, target_mapping, transformation_rules, migration_registry, confluence_source, azure_connection, blob_source, git_connection, adf_environment, validation_signoff, platform_knowledge
+from control_plane.services import sql_package, gap_recommender, user_registry, adf_simulator, artifact_store, execution_simulator, package_contract, cross_file, adf_package, azure_simulated, activity_feed, canonical_overlay, migration_validation, validation_scenarios, rule_inference, rule_suggestions, drift_detection, signoff_evidence, target_connector, target_inference, target_mapping, transformation_rules, migration_registry, confluence_source, azure_connection, blob_source, git_connection, ai_connection, adf_environment, validation_signoff, platform_knowledge
 from control_plane.services import sql_target
 from control_plane.services import canonical_derivations, run_monitor, target_validation
 from control_plane.services import xodus_pipelines, live_target, deployment_check, adf_runs, git_pull_requests, promotion_gate, live_validation
@@ -1027,6 +1027,72 @@ async def test_git_connection(request: Request):
         conn.close()
     _target_setup_audit("GIT_CONNECTION_TESTED", user, {"status": cfg["status"]})
     return _git_back("notice" if cfg["status"] == "CONNECTED" else "error", cfg["check_detail"])
+
+
+def _ai_back(key: str, msg: str):
+    return RedirectResponse(url="/ai-setup?" + urlencode({key: msg}), status_code=status.HTTP_303_SEE_OTHER)
+
+
+@app.get("/ai-setup", response_class=HTMLResponse)
+async def ai_setup_page(request: Request, notice: str = "", error: str = ""):
+    """AI model: the language model connection (Azure AI Foundry or the Anthropic API). Platform Admin only; the key stays on the server."""
+    user = get_current_user(request)
+    conn = get_db_connection()
+    try:
+        cfg = ai_connection.get_config(conn)
+        conn.commit()
+    finally:
+        conn.close()
+    return render_template_with_context(request, "ai_setup.html", {
+        "ai": cfg or {}, "providers": ai_connection.PROVIDERS, "default_env": ai_connection.DEFAULT_ENV, "default_api_version": ai_connection.DEFAULT_API_VERSION,
+        "page_title": "AI model", "user_name": user["name"], "user_role": user["role"], "can_edit_azure": user["role"] in PLATFORM_ROLES,
+        "notice": notice, "error": error})
+
+
+@app.post("/api/ai/connection")
+async def save_ai_connection(request: Request):
+    user = get_current_user(request)
+    form = await request.form()
+    conn = get_db_connection()
+    try:
+        try:
+            cfg = ai_connection.save(conn, user["name"], {k: str(form.get(k, "")) for k in ai_connection.FIELDS})
+        except ValueError as exc:
+            return _ai_back("error", str(exc))
+        conn.commit()
+    finally:
+        conn.close()
+    _target_setup_audit("AI_CONNECTION_SAVED", user, {"provider": cfg["provider"], "deployment": cfg["deployment"], "key_env_var": cfg["key_env_var"]})
+    return _ai_back("notice", "AI model settings saved. Test the connection next.")
+
+
+@app.post("/api/ai/connection/test")
+async def test_ai_connection(request: Request):
+    user = get_current_user(request)
+    conn = get_db_connection()
+    try:
+        try:
+            cfg = ai_connection.test_connection(conn)
+        except ValueError as exc:
+            return _ai_back("error", str(exc))
+        conn.commit()
+    finally:
+        conn.close()
+    _target_setup_audit("AI_CONNECTION_TESTED", user, {"status": cfg["status"]})
+    return _ai_back("notice" if cfg["status"] == "CONNECTED" else "error", cfg["check_detail"])
+
+
+@app.post("/api/ai/connection/remove")
+async def remove_ai_connection(request: Request):
+    user = get_current_user(request)
+    conn = get_db_connection()
+    try:
+        ai_connection.remove(conn)
+        conn.commit()
+    finally:
+        conn.close()
+    _target_setup_audit("AI_CONNECTION_REMOVED", user, {})
+    return _ai_back("notice", "AI model settings removed. The platform keeps working without a model.")
 
 
 def _publish_back(key: str, msg: str):
