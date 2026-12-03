@@ -891,7 +891,7 @@ def build(migration_id: str, spec: Dict[str, Any], approved_target: List[Dict[st
         f"  PL_XODUS_Setup_{s}   deploys this migration's SQL (run it after merging, before the first run and after every change)\n\n"
         f"Linked services needed in the factory (created by hand, managed identity): {LS_BLOB}, {LS_XODUS} (XODUS database), {LS_LIVE} (Simplicity database).\n"
         f"SQL: sql/xodus_{s}.sql runs in the XODUS database, sql/simplicity_{s}.sql in Simplicity (the setup pipeline runs both).\n")
-    return {"files": out, "manifest": manifest, "version": version}
+    return {"files": out, "manifest": manifest, "version": version, "lineage": lineage}
 
 
 def _e(value: str) -> Dict[str, str]:

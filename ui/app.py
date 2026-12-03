@@ -26,7 +26,7 @@ from ui.role_policy import POST_POLICY, RUN_FAILURE_ROLES, PLATFORM_KNOWLEDGE_RO
 from ui.state import state_store
 from agents.discovery.schema_mapper_agent import SchemaMapperAgent
 from control_plane import file_store
-from control_plane.services import sql_package, gap_recommender, user_registry, adf_simulator, artifact_store, execution_simulator, package_contract, cross_file, adf_package, azure_simulated, activity_feed, canonical_overlay, migration_validation, validation_scenarios, rule_inference, rule_suggestions, drift_detection, signoff_evidence, target_connector, target_inference, target_mapping, transformation_rules, migration_registry, confluence_source, azure_connection, blob_source, git_connection, ai_connection, adf_environment, validation_signoff, platform_knowledge
+from control_plane.services import sql_package, gap_recommender, user_registry, adf_simulator, artifact_store, execution_simulator, package_contract, cross_file, adf_package, azure_simulated, activity_feed, canonical_overlay, migration_validation, validation_scenarios, rule_inference, rule_suggestions, drift_detection, signoff_evidence, target_connector, target_inference, target_mapping, transformation_rules, migration_registry, confluence_source, azure_connection, blob_source, git_connection, ai_connection, data_flow, adf_environment, validation_signoff, platform_knowledge
 from control_plane.services import sql_target
 from control_plane.services import canonical_derivations, run_monitor, target_validation
 from control_plane.services import xodus_pipelines, live_target, deployment_check, adf_runs, git_pull_requests, promotion_gate, live_validation
@@ -3450,6 +3450,36 @@ def _package_procedures(pkg: Dict[str, Any]) -> List[Dict[str, str]]:
 async def transformation_sql_page(request: Request, notice: str = "", error: str = ""):
     user = get_current_user(request)
     return render_template_with_context(request, "transformation_sql.html", _transformation_sql_context(user, notice=notice, error=error))
+
+
+@app.get("/data-flow", response_class=HTMLResponse)
+async def data_flow_page(request: Request, entity: str = "", notice: str = "", error: str = ""):
+    """Stage 07 companion: how the data of each entity moves from the source file columns to the live table columns, from the approved
+    mappings, rules and code sets. Structure only; no record values."""
+    user = get_current_user(request)
+    migration_id = str(state_store.questionnaire_data.get("migration_id", "MIG-UNCONFIGURED"))
+    flow, problem = None, ""
+    if user["role"] not in TARGET_PREVIEW_ROLES:
+        problem = "Your role cannot see the data flow."
+    else:
+        try:
+            inputs = _xodus_package_inputs(migration_id)
+            conn = get_db_connection()
+            try:
+                codes = _xodus_code_inputs(migration_id)
+                conn.commit()
+            finally:
+                conn.close()
+            built = xodus_pipelines.build(migration_id, *inputs, generated_by=user["name"], provenance={}, codes=codes,
+                                          depends={e: sorted(d) for e, d in _entity_depends().items()}, rules_approved=_approved_rules(migration_id))
+            flow = data_flow.build_flow(built["lineage"], built["manifest"], inputs[4])
+        except ValueError as exc:
+            problem = str(exc)
+    chosen = data_flow.pick(flow, entity) if flow else None
+    return render_template_with_context(request, "data_flow.html", {
+        "page_title": "Data flow", "user_name": user["name"], "user_role": user["role"], "flow": flow, "problem": problem, "chosen": chosen,
+        "svg": data_flow.render_svg(chosen) if chosen else "", "summary": data_flow.entity_summary(chosen) if chosen else {},
+        "entity_summaries": {e["entity"]: data_flow.entity_summary(e) for e in (flow or {}).get("entities", [])}, "notice": notice, "error": error})
 
 
 @app.get("/api/target-mapping/transformation-sql")

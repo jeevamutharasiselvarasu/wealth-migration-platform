@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .dfv{width:100%;height:auto;display:block;font-size:11px}
+  .dfv text{fill:currentColor}
+  .dfv .dfh{font-weight:700;font-size:11px;opacity:.75}
+  .dfv .dfn rect{fill:var(--panel-2,#f2f6fb);stroke:var(--line,#c9d6ea)}
+  .dfv .dfs rect{stroke:var(--brand,#0878C9)}
+  .dfv .dfx rect{fill:none;stroke:var(--warn,#9A6212);stroke-width:1.5}
+  .dfv .dfl rect{stroke:var(--acc,#0f9d8a)}
+  .dfv .dfe{fill:none;stroke-width:1.4;opacity:.7}
+  .dfv .dfd{stroke:var(--line,#9fb2d0)}
+  .dfv .dfr{stroke:var(--warn,#9A6212);stroke-width:2}
+  .dfv .dfe:hover{opacity:1;stroke-width:3}
+  .flowstrip{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch;margin:10px 0}
+  .flowstrip .st{flex:1 1 150px;border:1px solid var(--line,#c9d6ea);border-radius:10px;padding:8px 10px;position:relative}
+  .flowstrip .st b{display:block;font-size:12px}.flowstrip .st small{display:block;opacity:.75;font-size:10.5px}
+  .flowstrip .st:not(:last-child)::after{content:"→";position:absolute;right:-12px;top:50%;transform:translateY(-50%);opacity:.6}
+  .dfscroll{overflow-x:auto}.dfscroll svg{min-width:760px}
+  .cols{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.cols span{border:1px solid var(--line,#c9d6ea);border-radius:999px;padding:1px 8px;font-size:10.5px}
+</style>
+<div class="page" style="padding-block:0">
+  {% if notice %}<div class="ins">{{ notice }}</div>{% endif %}
+  {% if error %}<div class="exc" style="background:var(--bad-bg);color:var(--bad);border-left-color:var(--bad)" role="alert">{{ error }}</div>{% endif %}
+  <div class="ph">
+    <div>
+      <div class="ey dm">Stage 07 · Transformed · Data flow</div>
+      <h1>Data flow</h1>
+      <p>How the data of each entity moves, from the columns of the source file to the columns of the live table. Drawn from the approved mappings, rules and code sets, so it is exactly what the generated procedures do. Column names only: no record values are read or shown.</p>
+    </div>
+  </div>
+  {% if problem %}<div class="empty" data-testid="flow-problem">{{ problem }} <a href="/transformation-sql" class="text-blue-700">Back to 07 Transformation SQL</a></div>
+  {% elif not flow or not flow.entities %}<div class="empty">Nothing to draw yet. <a href="/target-mapping" class="text-blue-700">Approve target mappings first.</a></div>
+  {% else %}
+  <section class="card" data-testid="flow-layers">
+    <h3 style="font-size:16px">The journey of a file</h3>
+    <div class="flowstrip">{% for l in flow.layers %}<div class="st"><b>{{ l.name }}</b><small>{{ l.detail }}</small><small class="font-mono">{{ l.where }}</small></div>{% endfor %}</div>
+    <p class="fh">The run goes wave by wave: an entity is built after the entities it depends on. Every canonical row keeps the file and row it came from.</p>
+  </section>
+  <nav class="anav" aria-label="Entities" data-testid="flow-entities">{% for e in flow.entities %}<a href="/data-flow?entity={{ e.entity|urlencode }}" {% if chosen and chosen.entity == e.entity %}aria-current="page" style="font-weight:700"{% endif %}><span>{{ loop.index }}</span>{{ e.entity }}{% if e.wave is not none %} · wave {{ e.wave }}{% endif %}</a>{% endfor %}</nav>
+  {% if chosen %}
+  <section class="card" id="entity-flow" data-testid="entity-flow">
+    <h3 style="font-size:16px">{{ chosen.entity }}{% if chosen.derived %} <span class="chip ex">derived, no source file</span>{% endif %}</h3>
+    <p class="fh">
+      {% if chosen.sources %}Read from {% for s in chosen.sources %}<span class="font-mono">{{ s.file }}</span>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Built from other entities{% endif %}
+      → canonical <span class="font-mono">{{ chosen.canonical_table }}</span>{% if chosen.key %} (key <span class="font-mono">{{ chosen.key }}</span>){% endif %}
+      {% if chosen.live_table %}→ mirror <span class="font-mono">{{ chosen.mirror_table }}</span> → live <span class="font-mono">{{ chosen.live_table }}</span>{% else %}· no live table mapped{% endif %}.
+    </p>
+    <p class="fh" data-testid="flow-summary"><b>{{ summary.source_columns }}</b> source columns used · <b>{{ summary.canonical_fields }}</b> canonical fields · <b>{{ summary.live_columns }}</b> live columns filled · <b>{{ summary.rules }}</b> rule/derivation/code-set step(s){% if summary.unused_columns %} · <b>{{ summary.unused_columns }}</b> source columns not used{% endif %}{% if summary.unfilled_live %} · <b>{{ summary.unfilled_live }}</b> live columns left empty{% endif %}</p>
+    <p class="fh">Grey lines copy the value as it is; amber lines apply a rule; an amber outline on a field means a derivation or code set applies. Hover a line or a box for the detail.</p>
+    <div class="dfscroll" data-testid="flow-diagram">{{ svg|safe }}</div>
+    {% if chosen.sources %}<h3 style="margin-top:14px;font-size:14px">Source columns not used</h3>
+    {% for s in chosen.sources %}<p class="fh"><span class="font-mono">{{ s.file }}</span>: {% if s.unused %}<span class="cols">{% for c in s.unused %}<span>{{ c }}</span>{% endfor %}</span>{% else %}every column is used.{% endif %}</p>{% endfor %}{% endif %}
+    {% if chosen.unfilled_live %}<h3 style="margin-top:14px;font-size:14px">Live columns nothing fills</h3>
+    <p class="fh">These columns of <span class="font-mono">{{ chosen.live_table }}</span> get no value from this migration (the database default or NULL applies).</p><div class="cols">{% for c in chosen.unfilled_live %}<span>{{ c }}</span>{% endfor %}</div>{% endif %}
+  </section>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}
