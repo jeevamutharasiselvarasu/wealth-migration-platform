@@ -3,6 +3,7 @@
 <style>
   .dfv{width:100%;height:auto;display:block;font-size:11px}
   .dfv text{fill:currentColor}
+  .dfv .dff{opacity:.6;font-size:10px}
   .dfv .dfh{font-weight:700;font-size:11px;opacity:.75}
   .dfv .dfn rect{fill:var(--panel-2,#f2f6fb);stroke:var(--line,#c9d6ea)}
   .dfv .dfs rect{stroke:var(--brand,#0878C9)}
@@ -47,7 +48,7 @@
       {% if chosen.live_table %}→ mirror <span class="font-mono">{{ chosen.mirror_table }}</span> → live <span class="font-mono">{{ chosen.live_table }}</span>{% else %}· no live table mapped{% endif %}.
     </p>
     <p class="fh" data-testid="flow-summary"><b>{{ summary.source_columns }}</b> source columns used · <b>{{ summary.canonical_fields }}</b> canonical fields · <b>{{ summary.live_columns }}</b> live columns filled · <b>{{ summary.rules }}</b> rule/derivation/code-set step(s){% if summary.unused_columns %} · <b>{{ summary.unused_columns }}</b> source columns not used{% endif %}{% if summary.unfilled_live %} · <b>{{ summary.unfilled_live }}</b> live columns left empty{% endif %}</p>
-    <p class="fh">Grey lines copy the value as it is; amber lines apply a rule; an amber outline on a field means a derivation or code set applies. Hover a line or a box for the detail.</p>
+    <p class="fh">Each blue box on the left is a source column, with the file it is read from at its right edge. Grey lines copy the value as it is; amber lines apply a rule; an amber outline on a field means a derivation or code set applies. Hover a line or a box for the detail.</p>
     <div class="dfscroll" data-testid="flow-diagram">{{ svg|safe }}</div>
     {% if chosen.sources %}<h3 style="margin-top:14px;font-size:14px">Source columns not used</h3>
     {% for s in chosen.sources %}<p class="fh"><span class="font-mono">{{ s.file }}</span>: {% if s.unused %}<span class="cols">{% for c in s.unused %}<span>{{ c }}</span>{% endfor %}</span>{% else %}every column is used.{% endif %}</p>{% endfor %}{% endif %}

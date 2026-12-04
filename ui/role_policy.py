@@ -148,6 +148,7 @@ POST_POLICY = [
     (r"^/api/target-mapping/propose$", DISCOVERY_ROLES),
     (r"^/api/target-mapping/preview$", TARGET_PREVIEW_ROLES),
     (r"^/api/target-mapping/adf-package$", TARGET_PREVIEW_ROLES),
+    (r"^/api/adf/linked-services$", TARGET_PREVIEW_ROLES),
     (r"^/api/target-mapping/stage-canonical$", TARGET_PREVIEW_ROLES),
     (r"^/api/target-mapping/create-scripts$", TARGET_PREVIEW_ROLES),
     (r"^/api/packages/generate$", TARGET_PREVIEW_ROLES),

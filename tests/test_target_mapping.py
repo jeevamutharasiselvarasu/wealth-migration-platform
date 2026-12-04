@@ -1,4 +1,5 @@
 import asyncio
+import re
 import sqlite3
 
 import httpx
@@ -297,6 +298,18 @@ def test_routes_are_role_gated_and_flow_from_proposal_to_preview(conn, tmp_path,
     saved = asyncio.run(call("Validation Specialist", "POST", "/api/target-mapping/adf-package"))
     assert saved.status_code == 303 and "saved+with+this+migration" in saved.headers["location"]
     asyncio.run(call("Validation Specialist", "POST", "/api/target-mapping/adf-package"))  # second save is v2; nothing is overwritten
+    assert 'data-testid="linked-services"' in sql_page and "Linked services" in sql_page
+    assert "may+not+perform" in asyncio.run(call("Domain SME", "POST", "/api/adf/linked-services", {"storage_account": "stx"})).headers["location"]
+    assert "error=" in asyncio.run(call("Validation Specialist", "POST", "/api/adf/linked-services", {"storage_account": "Bad Name"})).headers["location"]
+    good = {"storage_account": "stxodus", "xodus_server": "x.database.windows.net", "xodus_database": "xodus", "live_server": "l.database.windows.net",
+            "live_database": "simplicity", "sql_auth": "managed"}
+    assert "notice=Linked" in asyncio.run(call("Validation Specialist", "POST", "/api/adf/linked-services", good)).headers["location"]
+    again = asyncio.run(call("Validation Specialist", "POST", "/api/target-mapping/adf-package")).headers["location"]
+    art = re.search(r"ART-[0-9A-Fa-f]+", again).group(0)
+    import io, zipfile
+    names = set(zipfile.ZipFile(io.BytesIO(asyncio.run(call("Validation Specialist", "GET", f"/api/artifacts/{art}/download")).content)).namelist())
+    assert {"linkedService/LS_BLOB.json", "linkedService/LS_SQL_Target.json", "linkedService/LS_SQL_Simplicity.json", "LINKED_SERVICES.txt"} <= names
+    assert "pipeline/PL_XODUS_Run.json" in names and "dataset/DS_XODUS_RawFile.json" in names  # a new factory gets the generic pipelines too
     assert "may+not+perform" in asyncio.run(call("Domain SME", "POST", "/api/target-mapping/stage-canonical")).headers["location"]
     assert "simulated+environment" in asyncio.run(call("Validation Specialist", "POST", "/api/target-mapping/stage-canonical")).headers["location"]  # nothing is written for a simulated package
     assert "may+not+perform" in asyncio.run(call("Domain SME", "POST", "/api/execution/start-pipeline")).headers["location"]
@@ -304,7 +317,7 @@ def test_routes_are_role_gated_and_flow_from_proposal_to_preview(conn, tmp_path,
     assert started.startswith("/execution?error=Not+started")  # the gate refuses (stale package, validation not passed or simulated package): nothing is written
     assert "/api/execution/start-pipeline" in asyncio.run(call("Migration Analyst", "GET", "/execution")).text and "/api/execution/start-pipeline" not in asyncio.run(call("Validation Specialist", "GET", "/execution")).text
     rows = app_module.artifact_store.list_artifacts(conn, conn.execute("SELECT migration_id FROM stored_artifacts LIMIT 1").fetchone()[0], "ADF_PACKAGE")
-    assert [r["artifact_version"] for r in rows] == [2, 1] and all((tmp_path / "storage" / r["rel_path"]).is_file() for r in rows)
+    assert [r["artifact_version"] for r in rows] == [3, 2, 1] and all((tmp_path / "storage" / r["rel_path"]).is_file() for r in rows)
     cs = asyncio.run(call("Validation Specialist", "GET", "/api/target-mapping/create-scripts"))
     assert cs.status_code == 200 and "attachment" in cs.headers["content-disposition"] and "CREATE TABLE" in cs.text and "staging" in cs.text and "DROP TABLE" not in cs.text.upper()
     assert cs.text.index("-- Creates the target schema") < cs.text.index("-- Staging tables")  # target tables first, then staging

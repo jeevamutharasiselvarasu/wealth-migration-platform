@@ -99,7 +99,11 @@
     {{ stage('05', 'Mapping Validation Review', '/reconciliation', 'validate', 'VS', path == '/reconciliation') }}
     {{ stage('06', 'Target mapping', '/target-mapping', 'map', 'MA', path == '/target-mapping') }}
     {{ stage('07', 'Transformation SQL', '/transformation-sql', 'map', 'MA', path == '/transformation-sql') }}
-    <a href="/data-flow" class="nv {% if path == '/data-flow' %}on{% endif %}" {% if path == '/data-flow' %}aria-current="page"{% endif %} style="padding-left:34px">Data flow</a>
+    <details class="side-fold" style="margin-left:14px"{% if path == '/data-flow' %} open{% endif %}><summary class="sh" style="padding-left:20px">Stage 07 views</summary>
+    <a href="/data-flow" class="nv {% if path == '/data-flow' %}on{% endif %}" {% if path == '/data-flow' %}aria-current="page"{% endif %}>Data flow</a>
+    <a href="/transformation-sql#linked-services" class="nv">Linked services</a>
+    <a href="/transformation-sql#adf-package" class="nv">ADF package</a>
+    </details>
     <div class="zg dplane"><i></i>Data plane</div>
     {{ stage('08', 'Publish artifacts', '/publish-artifacts', 'validate', 'MA', path == '/publish-artifacts') }}
     {{ stage('09', 'ADF Execution', '/execution', 'validate', 'VS', path == '/execution') }}

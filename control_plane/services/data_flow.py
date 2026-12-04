@@ -64,7 +64,7 @@ def build_flow(lineage: List[Tuple], manifest: Dict[str, Any], raw_files: List[D
     return {"layers": layers, "entities": out}
 
 
-ROW_H, NODE_H, COL_W, GAP = 30, 22, 250, 135
+ROW_H, NODE_H, COL_W, GAP = 30, 22, 350, 90
 
 
 def render_svg(flow: Dict[str, Any]) -> str:
@@ -84,7 +84,7 @@ def render_svg(flow: Dict[str, Any]) -> str:
     x_a, x_b, x_c = 8, 8 + COL_W + GAP, 8 + 2 * (COL_W + GAP)
     w = x_c + COL_W + 8
     parts = [f'<svg class="dfv" viewBox="0 0 {w} {h}" role="img" aria-label="Data flow for {html.escape(flow["entity"])}" xmlns="http://www.w3.org/2000/svg">']
-    for x, label in ((x_a, "Source file column"), (x_b, "Canonical field"), (x_c, f"Live table {flow['live_table']}" if flow["live_table"] else "Live table column")):
+    for x, label in ((x_a, "Source column · file"), (x_b, "Canonical field"), (x_c, f"Live table {flow['live_table']}" if flow["live_table"] else "Live table column")):
         parts.append(f'<text class="dfh" x="{x}" y="14">{html.escape(_short(label, 40))}</text>')
 
     def y(i: int) -> float:
@@ -109,11 +109,14 @@ def render_svg(flow: Dict[str, Any]) -> str:
             e_parts.append(edge(x_b + COL_W, y(order[m["field"]]), x_c, y(i), cls, f'{m["field"]} → {m["column"]}' + ("" if cls == "dfd" else f" · rule {expr}")))
     parts += e_parts
 
-    def node(x: float, yy: float, text: str, tip: str, cls: str = "") -> str:
+    def node(x: float, yy: float, text: str, tip: str, cls: str = "", side: str = "") -> str:
+        # side = the source file, right-aligned inside the box (muted), so every source column shows the file it is read from
+        limit = 18 if side else 36
+        right = (f'<text class="dff" x="{x + COL_W - 8}" y="{yy + 15}" text-anchor="end">{html.escape(_short(side, 34))}</text>' if side else "")
         return (f'<g class="dfn {cls}"><rect x="{x}" y="{yy}" width="{COL_W}" height="{NODE_H}" rx="5"/>'
-                f'<text x="{x + 8}" y="{yy + 15}">{html.escape(_short(text, 36))}</text><title>{html.escape(tip)}</title></g>')
+                f'<text x="{x + 8}" y="{yy + 15}">{html.escape(_short(text, limit))}</text>{right}<title>{html.escape(tip)}</title></g>')
     for i, (fn, col) in enumerate(srcs):
-        parts.append(node(x_a, y(i), f"{col}", f"{fn} · {col}", "dfs"))
+        parts.append(node(x_a, y(i), f"{col}", f"{fn} · {col}", "dfs", side=fn))
     for i, f in enumerate(fields):
         tags = sorted({STEP_LABEL.get(s["step"], s["step"].lower()) for s in f["steps"]})
         label = f["field"] + (f"  · {', '.join(tags)}" if tags else "")

@@ -13,7 +13,7 @@
     </div>
   </div>
   {% if target_config and target_config.connector_type == 'azure-sql' %}<div class="exc" data-testid="target-banner-azure"><b>Azure SQL target.</b> <span class="font-mono">{{ target_config.endpoint }}</span>. The platform learns its structure by reading the table and column list with a read-only sign-in; it never loads data into it. The ADF pipeline does the loading, and a person runs the create scripts.</div>
-  {% else %}<div class="exc"><b>Simulated target system.</b> It runs as its own service and database, separate from this platform. The platform learns its structure by inspecting it after a one-time setup; nothing is ever loaded into it.</div>{% endif %}
+  {% endif %}
   <section class="card" id="target-system">
     {% set c = target_config %}
     <div class="flex flex-wrap items-start justify-between gap-2"><h3 style="font-size:16px">Target system setup <span class="font-mono text-[10px] font-normal text-[#8A97B2]">one time</span></h3>

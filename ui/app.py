@@ -27,7 +27,7 @@ from ui.state import state_store
 from agents.discovery.schema_mapper_agent import SchemaMapperAgent
 from control_plane import file_store
 from control_plane.services import sql_package, gap_recommender, user_registry, adf_simulator, artifact_store, execution_simulator, package_contract, cross_file, adf_package, azure_simulated, activity_feed, canonical_overlay, migration_validation, validation_scenarios, rule_inference, rule_suggestions, drift_detection, signoff_evidence, target_connector, target_inference, target_mapping, transformation_rules, migration_registry, confluence_source, azure_connection, blob_source, git_connection, ai_connection, data_flow, adf_environment, validation_signoff, platform_knowledge
-from control_plane.services import sql_target
+from control_plane.services import sql_target, adf_linked_services
 from control_plane.services import canonical_derivations, run_monitor, target_validation
 from control_plane.services import xodus_pipelines, live_target, deployment_check, adf_runs, git_pull_requests, promotion_gate, live_validation
 from control_plane.services import canonical_model, code_mappings, target_adapter, entity_resolution
@@ -3427,7 +3427,14 @@ def _transformation_sql_context(user: Dict[str, str], notice: str = "", error: s
         conn.commit()
     finally:
         conn.close()
-    return {"page_title": "Transformation SQL", "user_name": user["name"], "user_role": user["role"], "spec": spec, "target_config": cfg,
+    conn = get_db_connection()
+    try:
+        ls_form = _linked_service_form(conn)
+        conn.commit()
+    finally:
+        conn.close()
+    return {"ls_form": ls_form, "ls_values": {**ls_form["start"], **{k: v for k, v in (ls_form["saved"] or {}).items() if k in adf_linked_services.FIELDS}},
+            "page_title": "Transformation SQL", "user_name": user["name"], "user_role": user["role"], "spec": spec, "target_config": cfg,
             "tsql": tsql, "tsql_error": tsql_error, "packages": packages, "stored_adf": stored_adf, "adf_status": adf_status,
             "can_preview": can_preview, "notice": notice, "error": error, "xpkg": xpkg, "procedures": _package_procedures(xpkg) if xpkg else []}
 
@@ -3922,6 +3929,66 @@ async def download_deployment_package(request: Request, package_id: str):
                     headers={"Content-Disposition": f'attachment; filename="{package_id}_v{pkg["package_version"]}_package.yaml"'})
 
 
+def _linked_service_form(conn) -> Dict[str, Any]:
+    """(saved settings or None, starting values for the form) for the fixed linked services."""
+    azure_cfg, sqlt, live = azure_connection.get_config(conn), sql_target.get_config(conn), live_target.get_config(conn)
+    blob = blob_source.status(_blob_container())
+    start = adf_linked_services.defaults(azure_cfg, sqlt, live, blob.get("account", "") if not blob.get("emulator", True) else "")
+    return {"saved": adf_linked_services.get_config(conn), "start": start}
+
+
+def _add_generic_and_linked(package: Dict[str, Any], migration_id: str, generated_by: str, provenance: Dict[str, Any]) -> None:
+    """Make the export self-contained for a factory that has nothing yet: the generic pipelines and datasets (a stable-pipeline package
+    already has them; the simulated one gets them added) and the fixed linked services written from the form."""
+    files = package["files"]
+    if package["manifest"].get("carrier") != "XODUS-SQL-ADF" and "pipeline/PL_XODUS_Run.json" not in files:
+        try:
+            built = xodus_pipelines.build(migration_id, *_xodus_package_inputs(migration_id), generated_by=generated_by, provenance=provenance,
+                                          codes=_xodus_code_inputs(migration_id), depends={e: sorted(d) for e, d in _entity_depends().items()},
+                                          rules_approved=_approved_rules(migration_id))
+        except ValueError:
+            built = None  # the generic pipelines need the migration's files and mappings; without them only the per-migration pipeline is exported
+        if built:
+            for path, text in built["files"].items():
+                if path.startswith(("pipeline/", "dataset/", "sql/")):
+                    files.setdefault(path, text)
+            package["manifest"]["genericPipelines"] = list(xodus_pipelines.STABLE_PIPELINES) + [built["manifest"]["setupPipeline"]]
+            package["manifest"]["genericPipelinesNote"] = ("Generic, parameterised pipelines (PL_XODUS_Run and its children, plus the per-migration setup pipeline) and their "
+                                                           "datasets. They use the linked services LS_BLOB, LS_SQL_Target and LS_SQL_Simplicity.")
+    conn = get_db_connection()
+    try:
+        form = _linked_service_form(conn)
+        conn.commit()
+    finally:
+        conn.close()
+    ls = adf_linked_services.build_files(form["saved"], form["start"])
+    files.update(ls["files"])
+    extra = {"linkedServiceFiles": sorted(p for p in ls["files"] if p.startswith("linkedService/")), "linkedServicesUnresolved": ls["unresolved"]}
+    if "genericPipelines" in package["manifest"]:
+        extra["genericPipelines"], extra["genericPipelinesNote"] = package["manifest"]["genericPipelines"], package["manifest"]["genericPipelinesNote"]
+    package["manifest"].update(extra)
+    if "manifest.json" in files:  # keep the file's own content, add only these keys
+        files["manifest.json"] = json.dumps({**json.loads(files["manifest.json"]), **extra}, indent=2)
+
+
+@app.post("/api/adf/linked-services")
+async def save_adf_linked_services(request: Request):
+    """Save the fixed linked services' non-secret settings (the export writes them into linkedService/*.json)."""
+    user = get_current_user(request)
+    form = await request.form()
+    conn = get_db_connection()
+    try:
+        try:
+            adf_linked_services.save(conn, user["name"], {k: str(form.get(k, "")) for k in adf_linked_services.FIELDS})
+        except ValueError as exc:
+            return _sql_redirect("error", str(exc))
+        conn.commit()
+    finally:
+        conn.close()
+    _target_setup_audit("ADF_LINKED_SERVICES_SAVED", user, {"auth": str(form.get("sql_auth", "managed"))})
+    return _sql_redirect("notice", "Linked service settings saved. Generate the ADF package to export them as linkedService/*.json.")
+
+
 @app.post("/api/target-mapping/adf-package")
 async def download_adf_package(request: Request):
     """Generate the ADF package zip from approved target mappings with simulated Azure values. Nothing is deployed."""
@@ -3968,6 +4035,10 @@ async def download_adf_package(request: Request):
                                           rules_approved=_approved_rules(migration_id))
             package = {"files": built["files"], "manifest": {**built["manifest"], "simulated": False, "pipeline": built["manifest"]["setupPipeline"],
                                                              "entities": built["manifest"]["canonical"], "warnings": []}}
+    except ValueError as exc:
+        return back("error", str(exc))
+    try:
+        _add_generic_and_linked(package, migration_id, user["name"], provenance)
     except ValueError as exc:
         return back("error", str(exc))
     _target_setup_audit("ADF_PACKAGE_GENERATED", user, {"migration_id": migration_id, "simulated": True, "pipeline": package["manifest"]["pipeline"],
