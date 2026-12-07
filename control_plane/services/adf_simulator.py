@@ -27,6 +27,9 @@ def ensure_table(conn: sqlite3.Connection) -> None:
     conn.execute(_DDL)
 
 
+CONTROL_ACTIVITIES = frozenset({"Lookup", "ExecutePipeline", "ForEach", "IfCondition", "Fail", "SetVariable", "Wait", "Until", "Switch"})
+
+
 def inspect(zip_bytes: bytes) -> Dict[str, Any]:
     """Pure check of a package zip. Returns {factory, resources: [{kind, name, status, detail}], errors: [str], pipeline}."""
     errors: List[str] = []
@@ -87,8 +90,10 @@ def inspect(zip_bytes: bytes) -> Dict[str, Any]:
                     bad("pipeline", name, f"activity {an} references missing linked service {(a.get('linkedServiceName') or {}).get('referenceName')}.")
                 if not any((s or {}).get("text") for s in (a.get("typeProperties") or {}).get("scripts") or []):
                     bad("pipeline", name, f"activity {an} has no SQL to run.")
+            elif kind in CONTROL_ACTIVITIES:
+                pass  # control flow and lookups of the generic pipelines; only dependencies are checked
             else:
-                bad("pipeline", name, f"activity {an} has the unsupported type {kind}; only Copy and Script activities are allowed.")
+                bad("pipeline", name, f"activity {an} has the unsupported type {kind}; only Copy, Script and control-flow activities ({', '.join(sorted(CONTROL_ACTIVITIES))}) are allowed.")
             for dep in a.get("dependsOn") or []:
                 if dep.get("activity") not in names:
                     bad("pipeline", name, f"activity {an} depends on missing activity {dep.get('activity')}.")

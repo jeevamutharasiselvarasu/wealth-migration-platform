@@ -348,7 +348,7 @@ def test_routes_are_role_gated_and_flow_from_proposal_to_preview(conn, tmp_path,
     asyncio.run(call("Validation Specialist", "POST", "/api/target-mapping/adf-package"))  # a newer package than the deployed one
     assert "newer+package" in asyncio.run(call("Validation Specialist", "POST", "/api/adf/simulated-trigger")).headers["location"]
     zipped = asyncio.run(call("Validation Specialist", "GET", f"/api/artifacts/{rows[0]['artifact_id']}/download"))
-    assert zipped.status_code == 200 and zipped.headers["content-type"] == "application/zip" and "_v2.zip" in zipped.headers["content-disposition"]
+    assert zipped.status_code == 200 and zipped.headers["content-type"] == "application/zip" and "_v3.zip" in zipped.headers["content-disposition"]
     assert asyncio.run(call("Validation Specialist", "GET", "/api/artifacts/ART-NOPE/download")).status_code == 404
     (tmp_path / "storage" / rows[1]["rel_path"]).write_bytes(b"tampered")
     assert asyncio.run(call("Validation Specialist", "GET", f"/api/artifacts/{rows[1]['artifact_id']}/download")).status_code == 409
