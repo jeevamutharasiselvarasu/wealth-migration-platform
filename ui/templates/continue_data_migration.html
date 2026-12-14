@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Continue to Data Migration · Data Migration Workbench</title>
+    <title>Continue to Data Migration Workbench</title>
     <script>try{var t=localStorage.getItem("dm.theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/suite.css?v={{ asset_v('suite.css') }}">
@@ -15,7 +15,7 @@
 {% set suite_cur = "dm" %}{% include "_suite_top.html" %}
 <div class="login">
   <aside class="l-aside">
-    <div class="lock" style="color:#fff"><span class="mk">XA</span><span><strong>Data Migration·AMP</strong><span>Agentic Migration Platform</span></span></div>
+    <div class="lock" style="color:#fff"><span class="mk">DM</span><span><strong>Data Migration</strong><span>Migration workbench</span></span></div>
     <div>
       <span class="l-tag"><i></i> Deployed for Target Group</span>
       <h1>Move the advisory book <b>without losing the detail</b>.</h1>
@@ -34,7 +34,7 @@
       <div class="ey">Data Migration</div>
       <h2>Continue to Data Migration</h2>
       <p class="lead">You signed in once to the suite. Data Migration uses that same session, so there is no second password.</p>
-      <div class="idc"><span class="av">{{ user_name.split()[:2]|map('first')|join|upper }}</span><span><strong>{{ user_name }}</strong><small>{{ user_role }} · WealthAI Labs</small></span></div>
+      <div class="idc"><span class="av">{{ user_name.split()[:2]|map('first')|join|upper }}</span><span><strong>{{ user_name }}</strong><small>{{ user_role }}</small></span></div>
       <div class="idn"><b>Your access comes from your assigned roles.</b><span>You are acting as {{ user_role }}. Inside each migration workspace the persona controls which actions are available; it never grants extra permissions.</span></div>
       <a class="btn p" href="/migrations" style="width:100%;justify-content:center;padding:12px">Continue as {{ user_name }} →</a>
       <a class="btn g" href="/migration-setup" style="width:100%;justify-content:center;margin-top:8px">Go to migration setup</a>

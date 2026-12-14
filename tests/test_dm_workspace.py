@@ -129,3 +129,8 @@ def test_the_target_url_never_carries_secrets_into_the_description(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "mssql://u:p@h/db")
     with pytest.raises(ValueError, match="Azure SQL"):
         demo_target.kind()
+
+
+def test_read_back_handles_both_row_styles():
+    from control_plane.services import demo_target
+    assert demo_target._vals({"n": 5}) == [5] and demo_target._vals((5,)) == [5] and demo_target._vals({"total": 3, "uniq": 3}) == [3, 3]

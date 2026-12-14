@@ -75,6 +75,11 @@ def _q(conn, sql: str, params: tuple = ()):
     return conn.execute(sql.replace("?", "%s"), params)
 
 
+def _vals(row) -> list:
+    """A row's values in order, whether the driver gives a mapping (PostgreSQL) or a tuple-like row (SQLite)."""
+    return list(row.values()) if isinstance(row, dict) else list(tuple(row))
+
+
 def create_sql(schema: Dict[str, Any]) -> List[str]:
     out = []
     for t in schema["tables"]:
@@ -136,7 +141,7 @@ def verify(run: Dict[str, Any], schema: Dict[str, Any], rules: List[Dict[str, An
         for n, t in tables.items():  # a table's first column is its key only when no value repeats there (a holding row repeats its model)
             k = t["columns"][0]["name"]
             try:
-                total, distinct = (int(x) for x in list(_q(conn, f"SELECT COUNT({_ident(k)}), COUNT(DISTINCT {k}) FROM {_ident(n)}").fetchone()))
+                total, distinct = (int(x) for x in _vals(_q(conn, f"SELECT COUNT({_ident(k)}) AS total, COUNT(DISTINCT {k}) AS uniq FROM {_ident(n)}").fetchone()))
             except Exception:
                 conn.rollback()
                 continue
@@ -144,7 +149,7 @@ def verify(run: Dict[str, Any], schema: Dict[str, Any], rules: List[Dict[str, An
                 keys[n] = k
         for name, t in tables.items():
             try:
-                n = int(list(_q(conn, f"SELECT COUNT(*) AS n FROM {_ident(name)}").fetchone())[0])
+                n = int(_vals(_q(conn, f"SELECT COUNT(*) AS n FROM {_ident(name)}").fetchone())[0])
             except Exception:
                 conn.rollback()
                 checks.append({"table": name, "check": "Rows", "expected": run["counts"].get(name, 0), "found": None, "ok": False, "detail": "Table not loaded yet."})
@@ -153,14 +158,14 @@ def verify(run: Dict[str, Any], schema: Dict[str, Any], rules: List[Dict[str, An
             checks.append({"table": name, "check": "Rows", "expected": want, "found": n, "ok": n == want, "detail": ""})
             for c in t["columns"]:
                 if c.get("required"):
-                    bad = int(list(_q(conn, f"SELECT COUNT(*) AS n FROM {name} WHERE {_ident(c['name'])} IS NULL").fetchone())[0])
+                    bad = int(_vals(_q(conn, f"SELECT COUNT(*) AS n FROM {name} WHERE {_ident(c['name'])} IS NULL").fetchone())[0])
                     checks.append({"table": name, "check": f"{c['name']} filled", "expected": 0, "found": bad, "ok": bad == 0, "detail": "Required column"})
             for c in t["columns"][1:]:
                 for other, key in keys.items():
                     if other != name and key == c["name"]:
                         skip = sorted(marks.get((name, c["name"]), set()))
                         extra = f" AND t.{c['name']} NOT IN ({', '.join('?' for _ in skip)})" if skip else ""
-                        orphans = int(list(_q(conn, f"SELECT COUNT(*) AS n FROM {name} t WHERE t.{c['name']} IS NOT NULL{extra} AND NOT EXISTS "
+                        orphans = int(_vals(_q(conn, f"SELECT COUNT(*) AS n FROM {name} t WHERE t.{c['name']} IS NOT NULL{extra} AND NOT EXISTS "
                                                     f"(SELECT 1 FROM {other} o WHERE o.{key} = t.{c['name']})", tuple(skip)).fetchone())[0])
                         checks.append({"table": name, "check": f"{c['name']} exists in {other}", "expected": 0, "found": orphans, "ok": orphans == 0, "detail": "Every value must match a row in " + other})
         return {"checks": checks, "ok": all(c["ok"] for c in checks), "where": describe()}

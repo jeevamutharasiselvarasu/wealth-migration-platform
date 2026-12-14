@@ -11,7 +11,7 @@ A synthetic acquired firm ("legacy") migrating into a neutral target. Everything
 | `target_schema.json` | The demo target: 8 tables. |
 | `expected/` | The answer key: what a correct migration loads, and `exceptions.csv` listing every row that must be reported and why. |
 
-Regenerate with `python demo_data/generate.py` (deterministic).
+Regenerate with `python demo_data/generate.py` (deterministic, workbooks included). Walkthrough: `docs/DATA_MIGRATION_DEMO_WALKTHROUGH.md`.
 
 ## Built-in problems the migration must catch
 

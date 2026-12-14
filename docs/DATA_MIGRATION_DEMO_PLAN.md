@@ -23,6 +23,10 @@ A neutral, firm-agnostic data-migration product demo for acquisition and migrati
 7. **Runs without Azure.** Local storage and local pipeline by default; Azure optional.
 8. **Tests, Docker check, walkthrough, push.**
 
+## Status
+
+All phases are built on this branch: rebrand, dataset, rule inference with citations, execution engine, guided Migration page with name-based mapping proposals, `dm_demo` target load with read-back checks, and the walkthrough in `DATA_MIGRATION_DEMO_WALKTHROUGH.md`. The guided page runs without Azure. Not done: the old ten-stage flow and its pilot model are still present, and no live language model has been tried.
+
 ## Flow
 
 Rules document + source files + vendor file -> rule inference with citations -> canonical model (six entities) -> transform engine (joins/splits/codes, vendor enrichment, derived fields) -> demo target database + run log.

@@ -68,3 +68,14 @@ def test_target_schema_matches_the_answer_key_columns():
     for t in schema["tables"]:
         header = list(_rows(ROOT / "expected" / f"{t['name']}.csv")[0].keys())
         assert header == [c["name"] for c in t["columns"]], t["name"]
+
+
+def test_regenerating_gives_identical_files_including_workbooks():
+    import hashlib
+    import subprocess
+    import sys
+    root = Path(__file__).resolve().parents[1] / "demo_data"
+    names = [*sorted((root / "source").iterdir()), *sorted((root / "reference").iterdir())]
+    before = {p.name: hashlib.sha1(p.read_bytes()).hexdigest() for p in names}
+    subprocess.run([sys.executable, str(root / "generate.py")], check=True, capture_output=True)
+    assert {p.name: hashlib.sha1(p.read_bytes()).hexdigest() for p in names} == before

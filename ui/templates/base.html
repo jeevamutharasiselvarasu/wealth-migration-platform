@@ -26,7 +26,7 @@
 {% if space == "dm" %}
 <div class="pbar">
   <div class="wrap pb-in">
-    <span class="lock"><span class="mk">XA</span><span><strong>Data Migration</strong><span>Agentic migration workbench</span></span></span>
+    <span class="lock"><span class="mk">DM</span><span><strong>Data Migration</strong><span>Agentic migration workbench</span></span></span>
     <div class="pb-ctx">
       {% if platform_only %}<span>Scope</span><b>Platform setup</b>{% elif lobby %}<span>Scope</span><b>All migration workspaces</b>{% else %}<span>Migration</span><b>{{ pg.facts.name if pg and pg.facts else 'New migration' }}</b>
       {% if pg and pg.facts %}<span class="pbchip">{{ pg.facts.migration_id }}</span>{% endif %}{% endif %}
@@ -90,6 +90,7 @@
         <span class="dot {{ {'done':'approved','current':'review','failed':'failed','todo':''}[s] }}" aria-hidden="true"></span>
       </a>
     {% endmacro %}
+    <details class="side-fold"{% if path in ('/entity-sample-files','/entity-selection','/discovery','/transformation-rules','/code-sets','/agent-pipeline','/entity-resolution','/reconciliation','/target-mapping','/transformation-sql','/data-flow','/publish-artifacts','/execution','/validation-rules') %} open{% endif %}><summary class="sh">Detailed pipeline (10 stages)</summary>
     <div class="zg landing"><i></i>Landing</div>
     {{ stage('01', 'Loader & Inspector', '/entity-sample-files', 'discover', 'MA', path in ('/entity-sample-files', '/entity-selection')) }}
     <div class="zg staged"><i></i>Staged</div>
@@ -110,6 +111,7 @@
     {{ stage('09', 'ADF Execution', '/execution', 'validate', 'VS', path == '/execution') }}
     <div class="zg rules"><i></i>Validation</div>
     {{ stage('10', 'Target validation', '/validation-rules', 'validate', 'VS', path == '/validation-rules') }}
+    </details>
     {% endif %}
     <div class="sh">Scope</div>
     <div class="scope">{% for e in target_scope %}<span>{{ e }}</span>{% else %}<span>Not chosen yet</span>{% endfor %}</div>

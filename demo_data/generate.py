@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
+from datetime import datetime
 from openpyxl import Workbook
 
 HERE = Path(__file__).resolve().parent
@@ -48,6 +49,22 @@ MODELS = [
 ]
 RISK = {1: "Conservative", 2: "Moderately Conservative", 3: "Moderate", 4: "Growth", 5: "Aggressive"}
 BAD_WEIGHT_MODEL = "MDL-THEM"  # its legacy weights sum to 99, so the demo shows a validation exception
+
+
+
+def freeze_zip(path):
+    """An xlsx is a zip that stamps each member with the current time; rewrite it with a fixed time so reruns give identical bytes."""
+    import zipfile
+    with zipfile.ZipFile(path) as z:
+        members = [(i.filename, z.read(i.filename)) for i in z.infolist()]
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data in members:
+            if name == "docProps/core.xml":  # openpyxl stamps "modified" with the save time
+                import re
+                data = re.sub(rb"(<dcterms:modified[^>]*>)[^<]*", rb"\g<1>2026-01-01T00:00:00Z", data)
+            info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, data)
 
 
 def d2(x):
@@ -255,7 +272,9 @@ def write_legacy(t):
         ws.append([x["id"], x["acct"], datetime.combine(x["date"], datetime.min.time()), x["kind"], x["symbol"] or None,
                    float(x["qty"]) if x["qty"] is not None else None, float(x["price"]) if x["price"] is not None else None, float(x["amount"])])
     SOURCE.mkdir(parents=True, exist_ok=True)
+    wb.properties.created = wb.properties.modified = datetime(2026, 1, 1)  # fixed, so regenerating gives identical bytes
     wb.save(SOURCE / "transactions_2025.xlsx")
+    freeze_zip(SOURCE / "transactions_2025.xlsx")
 
 
 def write_reference(t):
@@ -270,7 +289,9 @@ def write_reference(t):
     ws2.append(["OFFICE_NM", "BRANCH_CD"])
     for k, v in OFFICES.items():
         ws2.append([k, v])
+    wb.properties.created = wb.properties.modified = datetime(2026, 1, 1)
     wb.save(REFERENCE / "crosswalks.xlsx")
+    freeze_zip(REFERENCE / "crosswalks.xlsx")
 
 
 def write_vendor(t):
