@@ -298,7 +298,7 @@ def write_expected(t):
               [[p["client_no"], p["type"], p["first"], p["last"], p["legal"], p["dob"].isoformat() if p["dob"] else "", p["email"],
                 f"{p['phone'][:3]}-{p['phone'][3:6]}-{p['phone'][6:]}", p["state"], p["household"]] for p in t["clients"]])
     write_csv(EXPECTED / "TARGET_ADVISOR.csv", ["ADVISOR_ID", "FULL_NAME", "EMAIL", "BRANCH_CODE", "HIRE_DATE", "STATUS", "TERMINATED_ON"],
-              [[a["advisor_id"], f"{a['first']} {a['last']}", a["email"], a["branch"], a["hire"].isoformat() if a["in_a"] else "", a["status"],
+              [[a["advisor_id"], f"{a['first']} {a['last']}", a["email"] if a["in_b"] else "", a["branch"], a["hire"].isoformat() if a["in_a"] else "", a["status"],
                 a["term"].isoformat() if a["term"] else ""] for a in t["advisors"]])
     write_csv(EXPECTED / "TARGET_MODEL.csv", ["MODEL_ID", "MODEL_NAME", "STRATEGY", "RISK_LEVEL"], [[m["id"], m["name"], m["strategy"], RISK[m["risk"]]] for m in t["models"]])
     wrows = []

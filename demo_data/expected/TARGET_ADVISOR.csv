@@ -7,7 +7,7 @@ ADV104,Marcus Prescott,marcus.prescott@advisory-demo.test,B500,2012-04-19,Active
 ADV105,Ingrid Villanueva,ingrid.villanueva@advisory-demo.test,B100,2012-02-26,Active,
 ADV106,Ethan Yamamoto,ethan.yamamoto@advisory-demo.test,B200,2022-06-09,Active,
 ADV107,Tara Alvarez,tara.alvarez@advisory-demo.test,B300,2016-05-19,Active,
-ADV108,Omar Navarro,omar.navarro@advisory-demo.test,B400,2015-04-24,Active,
-ADV109,Priya Oyelaran,priya.oyelaran@advisory-demo.test,B500,2020-04-07,Active,
+ADV108,Omar Navarro,,B400,2015-04-24,Active,
+ADV109,Priya Oyelaran,,B500,2020-04-07,Active,
 B-E7010,Isabel Guerrero,isabel.guerrero@advisory-demo.test,B100,,Active,
 B-E7011,Mei Mukherjee,mei.mukherjee@advisory-demo.test,B200,,Terminated,2025-05-19

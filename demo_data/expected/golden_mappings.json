@@ -1,0 +1,404 @@
+[
+ {
+  "target_table": "TARGET_HOUSEHOLD",
+  "target_field": "HOUSEHOLD_ID",
+  "sources": [
+   {
+    "file": "hh_master.csv",
+    "column": "HH_ID"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_CLIENT",
+  "target_field": "CLIENT_ID",
+  "sources": [
+   {
+    "file": "clients_individuals.csv",
+    "column": "CLIENT_NO"
+   },
+   {
+    "file": "clients_entities.csv",
+    "column": "CLIENT_NO"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_CLIENT",
+  "target_field": "FIRST_NAME",
+  "sources": [
+   {
+    "file": "clients_individuals.csv",
+    "column": "FNAME"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_CLIENT",
+  "target_field": "LAST_NAME",
+  "sources": [
+   {
+    "file": "clients_individuals.csv",
+    "column": "LNAME"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_CLIENT",
+  "target_field": "STATE",
+  "sources": [
+   {
+    "file": "clients_individuals.csv",
+    "column": "ST"
+   },
+   {
+    "file": "clients_entities.csv",
+    "column": "ST"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_MODEL",
+  "target_field": "MODEL_ID",
+  "sources": [
+   {
+    "file": "models.csv",
+    "column": "MODEL_CD"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_MODEL",
+  "target_field": "MODEL_NAME",
+  "sources": [
+   {
+    "file": "models.csv",
+    "column": "MODEL_DESC"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_MODEL",
+  "target_field": "STRATEGY",
+  "sources": [
+   {
+    "file": "models.csv",
+    "column": "STRAT_TYPE"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_MODEL_HOLDING",
+  "target_field": "MODEL_ID",
+  "sources": [
+   {
+    "file": "model_weights.csv",
+    "column": "MODEL_CD"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_MODEL_HOLDING",
+  "target_field": "SYMBOL",
+  "sources": [
+   {
+    "file": "model_weights.csv",
+    "column": "TICKER"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_ACCOUNT",
+  "target_field": "ACCOUNT_ID",
+  "sources": [
+   {
+    "file": "accounts.csv",
+    "column": "ACCT_NO"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_ACCOUNT",
+  "target_field": "HOUSEHOLD_ID",
+  "sources": [
+   {
+    "file": "accounts.csv",
+    "column": "HH_ID"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_ACCOUNT_OWNER",
+  "target_field": "CLIENT_ID",
+  "sources": [
+   {
+    "file": "account_owners.csv",
+    "column": "CLIENT_NO"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_ACCOUNT_OWNER",
+  "target_field": "OWNER_ROLE",
+  "sources": [
+   {
+    "file": "account_owners.csv",
+    "column": "OWNER_ROLE"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_TRANSACTION",
+  "target_field": "TRADE_DATE",
+  "sources": [
+   {
+    "file": "transactions_2024.csv",
+    "column": "TRADE_DT"
+   },
+   {
+    "file": "transactions_2025.xlsx",
+    "column": "Trade Date"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_TRANSACTION",
+  "target_field": "SYMBOL",
+  "sources": [
+   {
+    "file": "transactions_2024.csv",
+    "column": "SYMBOL"
+   },
+   {
+    "file": "transactions_2025.xlsx",
+    "column": "Ticker"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_TRANSACTION",
+  "target_field": "QUANTITY",
+  "sources": [
+   {
+    "file": "transactions_2024.csv",
+    "column": "QTY"
+   },
+   {
+    "file": "transactions_2025.xlsx",
+    "column": "Shares"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ },
+ {
+  "target_table": "TARGET_TRANSACTION",
+  "target_field": "PRICE",
+  "sources": [
+   {
+    "file": "transactions_2024.csv",
+    "column": "PRICE"
+   },
+   {
+    "file": "transactions_2025.xlsx",
+    "column": "Unit Price"
+   }
+  ],
+  "steps": [
+   {
+    "kind": "COPY",
+    "params": {}
+   }
+  ],
+  "explanation": "Same meaning, copied across.",
+  "confidence": 0.9,
+  "evidence": [],
+  "assumptions": [],
+  "origin": "mapping"
+ }
+]

@@ -62,7 +62,7 @@ RULES = [
      "The household comes from the members file.", 0.9, ["Each client's household comes from the members file"], []),
 
     (AD, "*", [S("advisors_system_a.csv", "ADV_NAME"), S("advisors_system_b.csv", "LAST_NM")],
-     [step("MATCH_MERGE", files=["advisors_system_a.csv", "advisors_system_b.csv"], match_on=[{"left": S("advisors_system_a.csv", "ADV_NAME"), "right": S("advisors_system_b.csv", "LAST_NM")}],
+     [step("MATCH_MERGE", files=["advisors_system_a.csv", "advisors_system_b.csv"], match_on=[{"left": S("advisors_system_a.csv", "ADV_NAME"), "right": [S("advisors_system_b.csv", "FIRST_NM"), S("advisors_system_b.csv", "LAST_NM")]}],
            precedence=["advisors_system_a.csv", "advisors_system_b.csv"], note="System A name is 'Last, First'; system B has first and last separately.")],
      "The same advisor in both systems is matched by name and merged.", 0.85, ["Most advisors are in both, so line them up by name"],
      ["Name matching compares 'Last, First' with the two system B name columns."]),
@@ -72,6 +72,9 @@ RULES = [
      ["The advisor ID we keep is the system A ID when there is one; if the person is only in system B, use B- followed by the employee number"], []),
     (AD, "FULL_NAME", [S("advisors_system_b.csv", "FIRST_NM"), S("advisors_system_b.csv", "LAST_NM")], [step("CONCAT", separator=" ")],
      "First name then last name.", 0.92, ["Full name on our side is first name then last name"], []),
+    (AD, "FULL_NAME", [S("advisors_system_a.csv", "ADV_NAME")], [step("SPLIT_ALL", delimiter=","), step("TEMPLATE", template="{1} {0}")],
+     "For advisors only in system A, 'Last, First' is turned around.", 0.85, ["Full name on our side is first name then last name", "a name written \"Last, First\""],
+     ["System A writes the name as Last, First, so it is reordered."]),
     (AD, "EMAIL", [S("advisors_system_b.csv", "EMAIL_ADDR")], [step("CASE", mode="lower")], "System B email, lower case.", 0.95,
      ["The email comes from system B, in lower case"], []),
     (AD, "HIRE_DATE", [S("advisors_system_a.csv", "HIRE_DT")], [step("DATE_CONVERT", input_formats=["MM/DD/YYYY"])],
@@ -82,9 +85,9 @@ RULES = [
      "For system B only advisors, the office name is looked up in the Offices sheet.", 0.92,
      ["when someone is only in system B, look up their office name in the Offices sheet of the crosswalk workbook"], []),
     (AD, "STATUS", [S("advisors_system_b.csv", "TERM_DT"), S("advisors_system_a.csv", "ADV_STATUS")],
-     [step("CONDITIONAL", when={"column": "TERM_DT", "op": "NOT_BLANK"}, then="Terminated", **{"else": "Active"})],
+     [step("CONDITIONAL", when=[{"column": "TERM_DT", "op": "NOT_BLANK"}, {"column": "ADV_STATUS", "op": "EQUALS", "value": "TRM"}], then="Terminated", **{"else": "Active"})],
      "Terminated when system B has a termination date (or system A says TRM), otherwise Active.", 0.85,
-     ["Someone is Terminated if system B has a termination date (or system A says TRM), otherwise Active"], ["TRM in system A is treated the same as a termination date."]),
+     ["Someone is Terminated if system B has a termination date (or system A says TRM), otherwise Active"], []),
     (AD, "TERMINATED_ON", [S("advisors_system_b.csv", "TERM_DT")], [step("DATE_CONVERT", input_formats=["YYYY-MM-DD"])], "The termination date is kept.", 0.85,
      ["and we keep the termination date"], []),
 
@@ -147,6 +150,28 @@ RULES = [
 ]
 
 
+MAPPINGS = [  # (table, field, [(file, column)...]): the one-to-one column choices the notes do not need to spell out
+    (HH, "HOUSEHOLD_ID", [("hh_master.csv", "HH_ID")]),
+    (CL, "CLIENT_ID", [("clients_individuals.csv", "CLIENT_NO"), ("clients_entities.csv", "CLIENT_NO")]),
+    (CL, "FIRST_NAME", [("clients_individuals.csv", "FNAME")]), (CL, "LAST_NAME", [("clients_individuals.csv", "LNAME")]),
+    (CL, "STATE", [("clients_individuals.csv", "ST"), ("clients_entities.csv", "ST")]),
+    (MD, "MODEL_ID", [("models.csv", "MODEL_CD")]), (MD, "MODEL_NAME", [("models.csv", "MODEL_DESC")]), (MD, "STRATEGY", [("models.csv", "STRAT_TYPE")]),
+    ("TARGET_MODEL_HOLDING", "MODEL_ID", [("model_weights.csv", "MODEL_CD")]), ("TARGET_MODEL_HOLDING", "SYMBOL", [("model_weights.csv", "TICKER")]),
+    (AC, "ACCOUNT_ID", [("accounts.csv", "ACCT_NO")]), (AC, "HOUSEHOLD_ID", [("accounts.csv", "HH_ID")]),
+    ("TARGET_ACCOUNT_OWNER", "CLIENT_ID", [("account_owners.csv", "CLIENT_NO")]), ("TARGET_ACCOUNT_OWNER", "OWNER_ROLE", [("account_owners.csv", "OWNER_ROLE")]),
+    (TX, "TRADE_DATE", [("transactions_2024.csv", "TRADE_DT"), ("transactions_2025.xlsx", "Trade Date")]),
+    (TX, "SYMBOL", [("transactions_2024.csv", "SYMBOL"), ("transactions_2025.xlsx", "Ticker")]),
+    (TX, "QUANTITY", [("transactions_2024.csv", "QTY"), ("transactions_2025.xlsx", "Shares")]),
+    (TX, "PRICE", [("transactions_2024.csv", "PRICE"), ("transactions_2025.xlsx", "Unit Price")]),
+]
+
+
+def build_mappings():
+    out = [{"target_table": t, "target_field": f, "sources": [S(a, b) for a, b in srcs], "steps": [step("COPY")], "explanation": "Same meaning, copied across.",
+            "confidence": 0.9, "evidence": [], "assumptions": [], "origin": "mapping"} for t, f, srcs in MAPPINGS]
+    (HERE / "expected" / "golden_mappings.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+
+
 def build():
     text = (HERE / "reference" / "migration_notes.txt").read_text(encoding="utf-8")
     segs = [s for s in rp.segment_document(text) if not s["heading"]]
@@ -163,6 +188,7 @@ def build():
                                             "confidence": conf, "evidence": evidence, "assumptions": assumptions})
     (HERE / "expected").mkdir(exist_ok=True)
     (HERE / "expected" / "golden_rules.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    build_mappings()
     print({k: len(v) for k, v in out.items()}, sum(len(v) for v in out.values()), "rules")
 
 

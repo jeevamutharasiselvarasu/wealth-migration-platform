@@ -468,10 +468,16 @@
          "file": "advisors_system_a.csv",
          "column": "ADV_NAME"
         },
-        "right": {
-         "file": "advisors_system_b.csv",
-         "column": "LAST_NM"
-        }
+        "right": [
+         {
+          "file": "advisors_system_b.csv",
+          "column": "FIRST_NM"
+         },
+         {
+          "file": "advisors_system_b.csv",
+          "column": "LAST_NM"
+         }
+        ]
        }
       ],
       "precedence": [
@@ -568,6 +574,47 @@
     }
    ],
    "assumptions": []
+  },
+  {
+   "target_table": "TARGET_ADVISOR",
+   "target_field": "FULL_NAME",
+   "sources": [
+    {
+     "file": "advisors_system_a.csv",
+     "column": "ADV_NAME"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "SPLIT_ALL",
+     "params": {
+      "delimiter": ","
+     }
+    },
+    {
+     "kind": "TEMPLATE",
+     "params": {
+      "template": "{1} {0}"
+     }
+    }
+   ],
+   "explanation": "For advisors only in system A, 'Last, First' is turned around.",
+   "confidence": 0.85,
+   "evidence": [
+    {
+     "segment_text": "Full name on our side is first name then last name.",
+     "quote": "Full name on our side is first name then last name",
+     "section": "ADVISORS"
+    },
+    {
+     "segment_text": "System A has an advisor ID, a name written \"Last, First\", the branch code, the hire date and a status (ACT or TRM).",
+     "quote": "a name written \"Last, First\"",
+     "section": "ADVISORS"
+    }
+   ],
+   "assumptions": [
+    "System A writes the name as Last, First, so it is reordered."
+   ]
   },
   {
    "target_table": "TARGET_ADVISOR",
@@ -701,10 +748,17 @@
     {
      "kind": "CONDITIONAL",
      "params": {
-      "when": {
-       "column": "TERM_DT",
-       "op": "NOT_BLANK"
-      },
+      "when": [
+       {
+        "column": "TERM_DT",
+        "op": "NOT_BLANK"
+       },
+       {
+        "column": "ADV_STATUS",
+        "op": "EQUALS",
+        "value": "TRM"
+       }
+      ],
       "then": "Terminated",
       "else": "Active"
      }
@@ -719,9 +773,7 @@
      "section": "ADVISORS"
     }
    ],
-   "assumptions": [
-    "TRM in system A is treated the same as a termination date."
-   ]
+   "assumptions": []
   },
   {
    "target_table": "TARGET_ADVISOR",
