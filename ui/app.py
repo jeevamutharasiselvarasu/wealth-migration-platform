@@ -1119,6 +1119,7 @@ async def migration_page(request: Request, notice: str = "", error: str = ""):
         board = dm_workspace.review_board(conn, ws) if analysis else None
         run = dm_workspace.latest_run(conn, ws)
         results = dm_workspace.results_view(conn, ws, run) if run else None
+        load = dm_workspace.latest_load(conn, ws)
         mode = dm_workspace.engine_mode(conn, ws)
         has_vendor = any(f["role"] == "vendor" for f in files)
         demo = dm_workspace.is_demo(conn, ws)
@@ -1130,7 +1131,7 @@ async def migration_page(request: Request, notice: str = "", error: str = ""):
     ready = bool(roles["source"] and roles["rules"] and roles["schema"])
     return render_template_with_context(request, "migration.html", {
         "page_title": "Migration", "user_name": user["name"], "user_role": user["role"], "files": files, "roles": roles, "ready": ready, "analysis": analysis, "board": board,
-        "run": run, "results": results, "mode": mode, "has_vendor": has_vendor, "is_demo": demo, "notice": notice, "error": error,
+        "run": run, "results": results, "load": load, "mode": mode, "has_vendor": has_vendor, "is_demo": demo, "notice": notice, "error": error,
         "can_edit": user["role"] in DISCOVERY_ROLES, "can_approve": user["role"] in APPROVAL_ROLES})
 
 
@@ -1213,6 +1214,11 @@ async def migration_decide(request: Request, rule_id: str, decision: str = Form(
 @app.post("/api/migration/run")
 async def migration_run(request: Request):
     return await _mig_action(request, "MIGRATION_RUN", lambda c, ws, who: dm_workspace.run_migration(c, ws, who), "Run finished. Results are below.")
+
+
+@app.post("/api/migration/load-target")
+async def migration_load_target(request: Request):
+    return await _mig_action(request, "MIGRATION_TARGET_LOADED", lambda c, ws, who: dm_workspace.load_target(c, ws, who), "Loaded into the demo target database and read back. See the checks below.")
 
 
 @app.get("/migration/download/{what}")

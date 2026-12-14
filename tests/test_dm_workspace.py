@@ -86,3 +86,46 @@ def test_downloads_neutralise_formulas():
     run = {"tables": {"T": [{"A": "=SUM(1)", "B": "-5", "C": "-x"}]}, "exceptions": [], "vendor_requests": []}
     row = ws.table_csv(run, "T").decode().splitlines()[1]
     assert row == "'=SUM(1),-5,'-x"
+
+
+def test_target_load_is_blocked_until_the_vendor_file_is_in_and_catches_bad_data(conn, tmp_path, monkeypatch):
+    import control_plane.db as cdb
+    from control_plane.services import demo_target
+    monkeypatch.setattr(cdb, "DB_PATH", tmp_path / "t.db")
+    ws.load_demo(conn, W, "a@example.test")
+    ws.analyze(conn, W, "a@example.test")
+    rp.approve_all_verified(conn, W, "l@example.test")
+    for p in [p for p in rp.list_proposals(conn, W) if p["status"] == "PROPOSED"]:
+        rp.decide(conn, W, p["rule_id"], "APPROVED", "l@example.test", "ok")
+    with pytest.raises(ValueError, match="Run the migration"):
+        ws.load_target(conn, W, "a@example.test")
+    ws.run_migration(conn, W, "a@example.test")
+    with pytest.raises(ValueError, match="vendor"):
+        ws.load_target(conn, W, "a@example.test")
+    ws.add_vendor_demo(conn, W, "a@example.test")
+    ws.run_migration(conn, W, "a@example.test")
+    out = ws.load_target(conn, W, "a@example.test")
+    assert out["ok"] and out["tables"] == 8
+    log = ws.latest_load(conn, W)
+    assert log["run_id"] == 2 and all(c["ok"] for c in log["checks"]) and "password" not in str(log).lower()
+    # break the target on purpose: the read-back must notice
+    t = demo_target._connect()
+    t.execute("DELETE FROM TARGET_CLIENT WHERE CLIENT_ID = 'CL-1001'")
+    t.commit()
+    t.close()
+    run = ws.latest_run(conn, W)
+    bad = demo_target.verify(run, ws.target_schema(conn, W), [p for p in rp.list_proposals(conn, W) if p["status"] == "APPROVED"])
+    failed = {(c["table"], c["check"]) for c in bad["checks"] if not c["ok"]}
+    assert ("TARGET_CLIENT", "Rows") in failed and ("TARGET_ACCOUNT", "CLIENT_ID exists in TARGET_CLIENT") in failed
+    demo_target.load(run, ws.target_schema(conn, W))                                          # a reload repairs it: the target equals the last run
+    assert demo_target.verify(run, ws.target_schema(conn, W), [p for p in rp.list_proposals(conn, W) if p["status"] == "APPROVED"])["ok"]
+
+
+def test_the_target_url_never_carries_secrets_into_the_description(monkeypatch):
+    import control_plane.db as cdb
+    from control_plane.services import demo_target
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:SECRETPW@dbhost:5432/dm")
+    assert "SECRETPW" not in demo_target.describe() and "dm_demo" in demo_target.describe()
+    monkeypatch.setenv("DATABASE_URL", "mssql://u:p@h/db")
+    with pytest.raises(ValueError, match="Azure SQL"):
+        demo_target.kind()

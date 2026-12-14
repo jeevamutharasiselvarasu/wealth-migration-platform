@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
-from control_plane.services import mapping_proposals, migration_engine as eng, rule_proposals as rp
+from control_plane.services import demo_target, mapping_proposals, migration_engine as eng, rule_proposals as rp
 
 DEMO_DIR = Path(__file__).resolve().parents[2] / "demo_data"
 ROLES = ("source", "rules", "reference", "schema", "vendor")
@@ -30,6 +30,9 @@ _DDL = [
     """CREATE TABLE IF NOT EXISTS dmw_runs (
         run_id INTEGER NOT NULL, workspace TEXT NOT NULL, created_by TEXT NOT NULL, created_utc TEXT NOT NULL,
         approved_rules INTEGER NOT NULL, summary_json TEXT NOT NULL, result_json TEXT NOT NULL, PRIMARY KEY (workspace, run_id))""",
+    """CREATE TABLE IF NOT EXISTS dmw_loads (
+        load_id INTEGER NOT NULL, workspace TEXT NOT NULL, run_id INTEGER NOT NULL, loaded_by TEXT NOT NULL, loaded_utc TEXT NOT NULL,
+        ok INTEGER NOT NULL, detail_json TEXT NOT NULL, PRIMARY KEY (workspace, load_id))""",
 ]
 
 
@@ -326,3 +329,31 @@ def _safe(v: Any) -> str:
     """Keep a spreadsheet from running a value as a formula when someone opens the download."""
     s = "" if v is None else str(v)
     return "'" + s if s[:1] in ("=", "+", "@") or (s[:1] == "-" and not re.fullmatch(r"-?\d+(\.\d+)?", s)) else s
+
+
+# ------------------------------------------------------------------------------------------------------ target load
+def load_target(conn, ws: str, actor: str) -> Dict[str, Any]:
+    """Load the latest run into the demo target database, then read it back and check it. The result is kept as a log."""
+    ensure_tables(conn)
+    run = latest_run(conn, ws)
+    if not run:
+        raise ValueError("Run the migration first.")
+    if run["waiting_on_vendor"]:
+        raise ValueError("The vendor's file is still missing, so rep IDs are blank. Add it and run again before loading.")
+    schema = target_schema(conn, ws)
+    approved = [p for p in rp.list_proposals(conn, ws) if p["status"] == "APPROVED"]
+    loaded = demo_target.load(run, schema)
+    check = demo_target.verify(run, schema, approved)
+    detail = {**loaded, **check}
+    load_id = int(conn.execute("SELECT COALESCE(MAX(load_id), 0) + 1 AS n FROM dmw_loads WHERE workspace = ?", (ws,)).fetchone()["n"])
+    conn.execute("INSERT INTO dmw_loads (load_id, workspace, run_id, loaded_by, loaded_utc, ok, detail_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                 (load_id, ws, run["run_id"], actor, _now(), 1 if check["ok"] else 0, json.dumps(detail)))
+    return {"load_id": load_id, "run_id": run["run_id"], "ok": check["ok"], "tables": len(loaded["loaded"])}
+
+
+def latest_load(conn, ws: str) -> Optional[Dict[str, Any]]:
+    ensure_tables(conn)
+    row = conn.execute("SELECT * FROM dmw_loads WHERE workspace = ? ORDER BY load_id DESC LIMIT 1", (ws,)).fetchone()
+    if not row:
+        return None
+    return {"load_id": row["load_id"], "run_id": row["run_id"], "loaded_by": row["loaded_by"], "loaded_utc": row["loaded_utc"], "ok": bool(row["ok"]), **json.loads(row["detail_json"])}

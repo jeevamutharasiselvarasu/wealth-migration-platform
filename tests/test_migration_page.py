@@ -91,3 +91,20 @@ def test_uploads_through_the_page_are_checked(client):
     assert "error=" in bad.headers["location"]
     assert "sample.csv" in client(me, "GET", "/migration").text
     assert "notice=" in client(me, "POST", "/api/migration/files/remove", {"name": "sample.csv"}).headers["location"]
+
+
+def test_loading_the_target_checks_what_was_written(client, tmp_path):
+    me = "Migration Analyst"
+    client(me, "POST", "/api/migration/demo", {"with_vendor": "1"})
+    client(me, "POST", "/api/migration/analyze")
+    client(me, "POST", "/api/migration/rules/approve-all")
+    import re
+    for rid in set(re.findall(r"/api/migration/rules/([^/]+)/decision", client(me, "GET", "/migration").text)):
+        client(me, "POST", f"/api/migration/rules/{rid}/decision", {"decision": "APPROVED", "note": "checked"})
+    assert "error=" in client(me, "POST", "/api/migration/load-target").headers["location"]       # nothing run yet
+    client(me, "POST", "/api/migration/run")
+    assert "may+not+perform" in client("Validation Specialist", "POST", "/api/migration/load-target").headers["location"]
+    assert "notice=" in client(me, "POST", "/api/migration/load-target").headers["location"]
+    page = client(me, "GET", "/migration").text
+    assert "every check passed" in page and "TARGET_ACCOUNT" in page and "exists in TARGET_CLIENT" in page
+    assert (tmp_path / "dm_demo.db").exists() and not (tmp_path / "dm_demo.db").samefile(tmp_path / "t.db")   # a separate database

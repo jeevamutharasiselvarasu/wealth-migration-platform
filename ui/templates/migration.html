@@ -151,6 +151,22 @@
     </table></div>
     {% endif %}
   </section>
+  {# 6 ─ target #}
+  <section class="card" id="target" data-testid="migration-target">
+    <h3>6 · Load into the demo target</h3>
+    <p class="fh">Writes the results to a separate database (<span class="font-mono">dm_demo</span>), apart from the one that keeps this app's files and logs, then reads it back to check it.</p>
+    <form action="/api/migration/load-target" method="POST"><fieldset {% if not can_approve %}disabled{% endif %} style="border:0;padding:0;margin:0">
+      <button class="btn p" type="submit" data-testid="load-target" {% if run.waiting_on_vendor %}disabled{% endif %}>Load run #{{ run.run_id }} and check it</button>
+      {% if run.waiting_on_vendor %}<span class="fh"> Waiting on the vendor's file first.</span>{% endif %}
+    </fieldset></form>
+    {% if load %}
+    <p class="fh" style="margin-top:8px">Run #{{ load.run_id }} loaded by {{ load.loaded_by }} into {{ load.where }}. <span class="chip {{ 'ok' if load.ok else 'ex' }}">{{ 'every check passed' if load.ok else 'a check failed' }}</span></p>
+    <div class="tw"><table>
+      <thead><tr><th>Table</th><th>Check</th><th>Expected</th><th>Found</th><th></th></tr></thead>
+      <tbody>{% for c in load.checks %}<tr><td class="font-mono">{{ c.table }}</td><td>{{ c.check }}{% if c.detail %} <small>({{ c.detail }})</small>{% endif %}</td><td>{{ c.expected }}</td><td>{{ c.found if c.found is not none else '' }}</td><td><span class="chip {{ 'ok' if c.ok else 'ex' }}">{{ 'ok' if c.ok else 'check' }}</span></td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+  </section>
   {% endif %}
 </div>
 {% endblock %}

@@ -66,7 +66,7 @@ OPEN_POST_PATHS = {"/login", "/persona-selection", "/register"}
 POST_POLICY = [
     (r"^/api/migration/setup$", SETUP_ROLES),
     (r"^/api/migration/(files|files/remove|demo|vendor-demo|analyze|run)$", DISCOVERY_ROLES),
-    (r"^/api/migration/rules/(approve-all|[^/]+/decision)$", APPROVAL_ROLES),
+    (r"^/api/migration/(rules/(approve-all|[^/]+/decision)|load-target)$", APPROVAL_ROLES),
     (r"^/api/azure/connection(/test)?$", PLATFORM_ROLES),
     (r"^/api/git/connection(/test)?$", PLATFORM_ROLES),
     (r"^/api/ai/connection(/test|/remove)?$", PLATFORM_ROLES),
