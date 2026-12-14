@@ -12,7 +12,7 @@
             {% elif view == 'execution' %}
             <div class="ey dm">Stage 09 · Data plane · ADF Execution</div>
             <h1>ADF Execution</h1>
-            <p>{% if dp and dp.pkg %}Start a batch through Data Factory and follow it here: raw files to canonical to the mirror in the XODUS database. Nothing reaches the live tables until stage 10.{% else %}Run the pipeline by hand in Data Factory and follow it here.{% endif %}</p>
+            <p>{% if dp and dp.pkg %}Start a batch through Data Factory and follow it here: raw files to canonical to the mirror in the Data Migration database. Nothing reaches the live tables until stage 10.{% else %}Run the pipeline by hand in Data Factory and follow it here.{% endif %}</p>
             {% else %}
             <div class="ey dm">Stage 05 · Transformed · Mapping Validation Review</div>
             <h1>Mapping Validation Review</h1>
@@ -22,7 +22,7 @@
         <div style="display:flex;gap:6px;align-items:flex-start"><span class="chip c">{{ {'rules': 'Validation', 'reconcile': 'Transformed'}.get(view, 'Data plane') }}</span></div>
     </div>
     {% if view == 'rules' %}<div class="ins"><b>Target validation.</b> Rules are defined after execution and check the data that was run. Post-execution checks use the Execution results; adopting or retiring a rule is recorded in the audit log.</div>
-    {% elif view == 'execution' %}<div class="ins"><b>Data plane.</b> {% if dp and dp.pkg %}A Migration Analyst or IMO Lead starts a batch below; XODUS starts PL_XODUS_Run in Data Factory and reads the run log (xodus_ops) to show each step.{% else %}Manual run in ADF for now. The platform writes the canonical files, you start the pipeline in Data Factory, and the platform reads the pipeline's run log to see the result.{% endif %}</div>
+    {% elif view == 'execution' %}<div class="ins"><b>Data plane.</b> {% if dp and dp.pkg %}A Migration Analyst or IMO Lead starts a batch below; Data Migration starts PL_DM_Run in Data Factory and reads the run log (dm_ops) to show each step.{% else %}Manual run in ADF for now. The platform writes the canonical files, you start the pipeline in Data Factory, and the platform reads the pipeline's run log to see the result.{% endif %}</div>
     {% else %}<div class="ins"><b>Validation.</b> Runs the approved mappings over the sample files and checks the result. Only validation and reconciliation results are produced.</div>{% endif %}
     {% if view == 'rules' %}<section class="kpis" aria-label="Validation rules summary">
         <div class="kpi"><small>Active rules</small><b>{{ scenarios|selectattr('status','equalto','ACTIVE')|list|length }}</b><span>run with every validation</span></div>
@@ -149,7 +149,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <h3 style="font-size:16px">Pipeline run <span class="font-mono text-[10px] font-normal text-sky-800" data-testid="manual-run-tag">{{ 'RUN LOG' if dp and dp.pkg else 'MANUAL RUN IN ADF' }}</span></h3>
-                <p class="mt-1 max-w-3xl text-xs text-[#5A6A88]">For now the pipeline is started by hand in Data Factory (Debug or Trigger now). The platform never signs in to Data Factory: it reads the pipeline's own run log, <span class="font-mono">xodus_run_log</span>, every 30 seconds, and tells you whether the run is running, succeeded or failed.</p>
+                <p class="mt-1 max-w-3xl text-xs text-[#5A6A88]">For now the pipeline is started by hand in Data Factory (Debug or Trigger now). The platform never signs in to Data Factory: it reads the pipeline's own run log, <span class="font-mono">dm_run_log</span>, every 30 seconds, and tells you whether the run is running, succeeded or failed.</p>
             </div>
             <div class="flex items-center gap-2"><span id="rm-status" class="pill review" data-testid="rm-status">Checking…</span><button type="button" id="rm-now" class="btn g sm">Check now</button></div>
         </div>

@@ -5,10 +5,10 @@ import pytest as _pytest
 
 @_pytest.fixture(autouse=True)
 def _postgres_isolation(request, monkeypatch):
-    """When XODUS_TEST_PG_URL is set, run each test against a freshly emptied PostgreSQL schema instead of its SQLite file.
+    """When DM_TEST_PG_URL is set, run each test against a freshly emptied PostgreSQL schema instead of its SQLite file.
     Tests that build their own SQLite connection or database fixture stay on SQLite, because they inspect that file directly."""
     import inspect
-    url = _os.environ.get("XODUS_TEST_PG_URL")
+    url = _os.environ.get("DM_TEST_PG_URL")
     uses_sqlite_fixture = ("sqlite3.connect" in inspect.getsource(request.function) or "db" in request.fixturenames
                            or request.node.get_closest_marker("sqlite_only") is not None)
     if not url or uses_sqlite_fixture:

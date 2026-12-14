@@ -1,4 +1,4 @@
-/* Xodus suite template. Colour coding follows WealthTech AI Labs: cyan = Deal Room (front), green = Governance (middle), blue = Data Migration (back). */
+/* Data Migration suite template. Colour coding follows WealthTech AI Labs: cyan = Deal Room (front), green = Governance (middle), blue = Data Migration (back). */
 :root{
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--r-sm:10px;--r-md:14px;--r-lg:18px;
   --cyan:#08A6D8;--cyan-l:#64D8EF;--green:#27C978;--green-d:#19A861;--blue:#0878C9;--blue-d:#0B5FA5;

@@ -1,9 +1,9 @@
-{# Stages 09 and 10 for a stable-pipeline package: what the pipeline's own SQL found after each wave, entity by entity (read from the XODUS database). #}
+{# Stages 09 and 10 for a stable-pipeline package: what the pipeline's own SQL found after each wave, entity by entity (read from the Data Migration database). #}
 {% macro pill(s) %}<span class="pill {{ 'approved' if s in ('PASS','VALIDATED','WAIVED') else ('failed' if s in ('FAIL','FAILED') else 'review') }}">{{ s }}</span>{% endmacro %}
 <section class="card" id="wave-board" data-testid="wave-board">
   <h3 style="font-size:16px">Validation by wave <span class="font-mono text-[10px] font-normal text-sky-800">RUNS IN DATA FACTORY · COUNTS AND KEYS ONLY</span></h3>
   <p class="mt-1 max-w-3xl text-xs text-[#5A6A88]">Each wave builds its entities in parallel and then runs the blocking checks as SQL on what was just built. A wave must pass before the entities that depend on it are built. A failure stops the run at that wave; fix the cause (or have a different approver accept it as an exception) and restart from the wave.</p>
-  {% if dp.board_error %}<p class="mt-2 text-xs" role="alert" data-testid="wave-board-error">The findings could not be read from the XODUS database: {{ dp.board_error }}</p>
+  {% if dp.board_error %}<p class="mt-2 text-xs" role="alert" data-testid="wave-board-error">The findings could not be read from the Data Migration database: {{ dp.board_error }}</p>
   {% elif not dp.board or not dp.board.built %}<p class="mt-2 text-xs text-[#5A6A88]" data-testid="wave-board-empty">No entity has been built in the latest batch yet.</p>
   {% else %}
   <p class="mt-2 text-xs">Batch <span class="font-mono">{{ dp.board.batch_id }}</span> · {{ dp.board.summary.PASS }} wave(s) passed · {{ dp.board.summary.FAIL }} failed · {{ dp.board.summary.STALE }} stale · {{ dp.board.summary.PENDING }} not finished</p>

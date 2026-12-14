@@ -26,7 +26,7 @@ def _col(field, values, entity="Account", file="accounts.csv"):
 
 
 def test_business_rules_file_has_only_recognised_rule_lines():
-    text = (ROOT / "tests" / "fixtures" / "knowledge" / "corecap_business_rules.md").read_text(encoding="utf-8")
+    text = (ROOT / "tests" / "fixtures" / "knowledge" / "legacy_business_rules.md").read_text(encoding="utf-8")
     results = ri.infer(text)
     assert results and all(r["recognised"] for r in results), [r for r in results if not r["recognised"]]
     assert {r["rule_type"] for r in results} == {"VALUE_MAP", "CONCAT", "IF_BLANK", "SPLIT_PART"}  # spec rules only
@@ -117,30 +117,30 @@ def test_compliance_reviewer_cannot_use_the_suggestion_endpoints(db, tmp_path, m
 def test_actions_update_in_place_and_tables_freeze_header_and_first_column():
     base = (ROOT / "ui" / "templates" / "base.html").read_text(encoding="utf-8")
     assert "resp.redirected ? resp.url : location.href" in base and 'fetch(url.href, {method: "POST"' in base and "data-full-reload" in base and "replaceWith" in base
-    css = (ROOT / "ui" / "static" / "xodus.css").read_text(encoding="utf-8")
+    css = (ROOT / "ui" / "static" / "platform.css").read_text(encoding="utf-8")
     assert ".tw thead th{position:sticky;top:0" in css and "position:sticky;left:0" in css
 
 
 def test_pinned_bars_do_not_reserve_space_for_the_scrolling_suite_top_bar():
-    css = (ROOT / "ui" / "static" / "xodus.css").read_text(encoding="utf-8")
+    css = (ROOT / "ui" / "static" / "platform.css").read_text(encoding="utf-8")
     base = (ROOT / "ui" / "templates" / "base.html").read_text(encoding="utf-8")
     assert ":root{--xh:0px}" in css and '"--xh"' not in base
 
 
 def test_legacy_captions_are_not_smaller_than_the_template_minimum():
-    assert 'text-[9px]' in (ROOT / "ui" / "static" / "xodus.css").read_text(encoding="utf-8") and "10.5px" in (ROOT / "ui" / "static" / "xodus.css").read_text()
+    assert 'text-[9px]' in (ROOT / "ui" / "static" / "platform.css").read_text(encoding="utf-8") and "10.5px" in (ROOT / "ui" / "static" / "platform.css").read_text()
 
 
 def test_orion_spec_business_rules_file_is_fully_inferred():
     """Every plain line of the spec's business-rules file is recognised by inference (copy-only facts live in # lines)."""
-    text = (ROOT / "docs" / "source_specs" / "orion_mcl_business_rules.md").read_text(encoding="utf-8")
+    text = (ROOT / "tests" / "fixtures" / "knowledge" / "orion_mcl_business_rules.md").read_text(encoding="utf-8")
     results = ri.infer(text, [{"child": "households.AdvisorId", "parent": "advisors.Id"}])
     assert results and all(r["recognised"] for r in results), [r for r in results if not r["recognised"]]
     assert {r["rule_type"] for r in results} == {"IF_BLANK", "VALUE_MAP", "SPLIT_PART", "CONCAT", "LOOKUP", "COPY"}
 
 
 def test_mapping_statements_in_the_spec_file_are_read_as_hints_and_not_as_rules():
-    text = (ROOT / "docs" / "source_specs" / "orion_mcl_business_rules.md").read_text(encoding="utf-8")
+    text = (ROOT / "tests" / "fixtures" / "knowledge" / "orion_mcl_business_rules.md").read_text(encoding="utf-8")
     hints = ri.split_hints(text)
     by_target = {h["target_field"]: h for h in hints}
     assert len(hints) == 23 and by_target["FUND_NAME"]["source_field"] == "CustodianName" and by_target["CUSTODIAN"]["source_field"] == "CustodianName"

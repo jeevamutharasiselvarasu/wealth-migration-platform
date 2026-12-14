@@ -1,7 +1,7 @@
-"""Azure SQL adapter that lets the control-plane code keep its sqlite3-style calls (the platform's own tables in the XODUS database).
+"""Azure SQL adapter that lets the control-plane code keep its sqlite3-style calls (the platform's own tables in the Data Migration database).
 
-Used when DATABASE_URL is mssql://user:password@server[:port]/database. The SQL user should have DEFAULT_SCHEMA = xodus_app
-(deploy/xodus/01_app_schema.sql), so the platform's unqualified table names land in their own schema, apart from the data plane.
+Used when DATABASE_URL is mssql://user:password@server[:port]/database. The SQL user should have DEFAULT_SCHEMA = dm_app
+(deploy/dm/01_app_schema.sql), so the platform's unqualified table names land in their own schema, apart from the data plane.
 
 What is translated (only what the app uses):
 - `?` and `:name` placeholders (and literal `%` when parameters are passed);
@@ -253,7 +253,7 @@ class _Cached:
 
 # Per-request read cache: within one request an identical read (same SQL, same parameters) is answered from memory. Any write in
 # the request empties it, so a request always sees its own changes. The app opens it per request (request_cache()).
-_request_reads: contextvars.ContextVar = contextvars.ContextVar("xodus_request_reads", default=None)
+_request_reads: contextvars.ContextVar = contextvars.ContextVar("dm_request_reads", default=None)
 
 
 class request_cache:
@@ -440,7 +440,7 @@ RETRIES = 3          # connection attempts before the platform reports the datab
 RETRY_WAIT_S = 1.5   # grows with each attempt
 
 
-DB_NAME = "XODUS database"
+DB_NAME = "Data Migration database"
 
 
 class _Health:

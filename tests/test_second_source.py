@@ -1,6 +1,6 @@
 """Canonical phasing step 5: a second source with its own layout and coding goes through the same canonical model.
 
-"Ledgerline" (tests/fixtures/ledgerline_source_files) shares nothing with CoreCap: other file split (parties, portfolios, owners, families,
+"Ledgerline" (tests/fixtures/ledgerline_source_files) shares nothing with Legacy: other file split (parties, portfolios, owners, families,
 managers), other column names, other date and money formats, and its own spellings of codes. Nothing in the canonical model, the code
 sets, entity resolution or the pipelines changes for it: only the mappings and the approved code values are new.
 """
@@ -14,8 +14,8 @@ from control_plane.services import canonical_model as cm
 from control_plane.services import code_mappings as cmap
 from control_plane.services import entity_resolution as er
 from control_plane.services import transformation_rules as tr
-from control_plane.services import xodus_pipelines as xp
-from tests.test_xodus_pipelines import ENV, SPEC, TARGET, build
+from control_plane.services import dm_pipelines as xp
+from tests.test_dm_pipelines import ENV, SPEC, TARGET, build
 
 DATA = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "ledgerline_source_files"
 DATE = {"input_formats": ["MM/DD/YYYY"]}
@@ -62,9 +62,9 @@ def canonical_rows():
 
 
 def test_the_second_source_really_has_another_layout():
-    corecap = {"AccountNumber", "CustodianName", "RegistrationType", "TaxStatus", "HouseholdId", "RepCode"}
-    assert not corecap & set(read("ll_portfolios.csv")[0])
-    assert {p["BRK_CD"] for p in read("ll_portfolios.csv")} == {"SCHW", "FID", "PERSH"}  # CoreCap writes "Schwab", "Fidelity", ...
+    legacy = {"AccountNumber", "CustodianName", "RegistrationType", "TaxStatus", "HouseholdId", "RepCode"}
+    assert not legacy & set(read("ll_portfolios.csv")[0])
+    assert {p["BRK_CD"] for p in read("ll_portfolios.csv")} == {"SCHW", "FID", "PERSH"}  # Legacy writes "Schwab", "Fidelity", ...
 
 
 def test_its_rows_are_canonical_typed_and_fit_the_same_entities(model):
@@ -127,10 +127,10 @@ def test_the_pipelines_are_the_same_for_the_second_source():
                                  "FAMILY_CD": {"canonical_field": "HH_ID", "expression": "DIRECT_COPY"}}}}
     raw = [{"file_name": "ll_families.csv", "columns": ["FAMILY_CD", "FAMILY_NM", "MGR_CD"]},
            {"file_name": "ll_portfolios.csv", "columns": ["PORT_NO", "BRK_CD", "FAMILY_CD"]}]
-    codes = {"coded": {"Account": {"CUSTODIAN_CODE": "custodian"}}, "target_system": "Simplicity", "model_version": "2.0.0", "target_map": [],
+    codes = {"coded": {"Account": {"CUSTODIAN_CODE": "custodian"}}, "target_system": "Target", "model_version": "2.0.0", "target_map": [],
              "source_map": [{"code_set": "custodian", "source_value": v, "canonical_code": c} for v, c in (("SCHW", "SCHWAB"), ("FID", "FIDELITY"), ("PERSH", "PERSHING"))]}
     first, second = build(), build(entities=entities, raw_files=raw, rules={}, codes=codes)
-    stable = [f"pipeline/{p}.json" for p in xp.STABLE_PIPELINES] + ["dataset/DS_XODUS_RawFile.json", "dataset/DS_XODUS_Sql.json", "dataset/DS_XODUS_SqlSimplicity.json"]
+    stable = [f"pipeline/{p}.json" for p in xp.STABLE_PIPELINES] + ["dataset/DS_DM_RawFile.json", "dataset/DS_DM_Sql.json", "dataset/DS_DM_SqlTarget.json"]
     assert all(first["files"][p] == second["files"][p] for p in stable)
-    sql = second["files"]["sql/xodus_mig00a1a6577b.sql"]
-    assert "[xodus_raw].[mig00a1a6577b_ll_portfolios]" in sql and "N'SCHW', N'SCHWAB'" in sql and "N'PERSH', N'PERSHING'" in sql
+    sql = second["files"]["sql/dm_mig00a1a6577b.sql"]
+    assert "[dm_raw].[mig00a1a6577b_ll_portfolios]" in sql and "N'SCHW', N'SCHWAB'" in sql and "N'PERSH', N'PERSHING'" in sql

@@ -54,6 +54,6 @@ def test_lookup_sentence_is_not_recognised_without_a_confirmed_relationship():
 
 
 def test_lookup_matches_a_prefixed_file_name():
-    rels = [{"child": "corecap_households.csv.AdvisorId", "parent": "corecap_advisors.csv.Id"}]
+    rels = [{"child": "legacy_households.csv.AdvisorId", "parent": "legacy_advisors.csv.Id"}]
     (res,) = rule_inference.infer(_SENTENCE, rels)
-    assert res["params"] == {"parent_file": "corecap_advisors.csv", "parent_key": "Id", "return_column": "Name"}
+    assert res["params"] == {"parent_file": "legacy_advisors.csv", "parent_key": "Id", "return_column": "Name"}

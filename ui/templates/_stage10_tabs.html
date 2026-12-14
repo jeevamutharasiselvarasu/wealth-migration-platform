@@ -1,4 +1,4 @@
-{# Stage 10 is two parts: the staged data in the XODUS database (before anything is promoted), and the live promotion with its own validation. #}
+{# Stage 10 is two parts: the staged data in the Data Migration database (before anything is promoted), and the live promotion with its own validation. #}
 <nav class="mt-2 flex flex-wrap gap-2" aria-label="Stage 10 parts" data-testid="stage10-tabs">
   <a href="/validation-rules?part=staged" class="btn {{ 'p' if part != 'live' else 'g' }} sm" {% if part != 'live' %}aria-current="page"{% endif %} data-testid="tab-staged">1 · Staged target validation</a>
   <a href="/validation-rules?part=live" class="btn {{ 'p' if part == 'live' else 'g' }} sm" {% if part == 'live' %}aria-current="page"{% endif %} data-testid="tab-live">2 · Live promotion and validation</a>

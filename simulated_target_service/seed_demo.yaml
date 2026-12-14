@@ -1,8 +1,8 @@
-# SIMULATED Simplicity target system: this service's own seed, used once to create its database.
+# SIMULATED Target system: this service's own seed, used once to create its database.
 # Invented for the demo (split tables, target-assigned surrogate keys, different names/types/code lists).
-# NOT Simplicity's real schema. The platform never reads this file: it learns the target by inspecting
+# NOT Target's real schema. The platform never reads this file: it learns the target by inspecting
 # the running service. Column descriptions play the role of the target's data dictionary.
-system: Simplicity (simulated)
+system: Target (simulated)
 version: "0.2.0"
 code_lists:
   SIMP_REF_REGISTRATION: [IND, JNT, IRA, TRU, ORG]

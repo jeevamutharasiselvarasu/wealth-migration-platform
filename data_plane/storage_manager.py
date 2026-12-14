@@ -40,7 +40,7 @@ class HybridStorageManager:
     @classmethod
     def upload_to_adls(cls, container_name: str, blob_path: str, content: bytes) -> bool:
         """Uploads byte payload to Azure Data Lake Storage Gen2 container."""
-        account_name = os.getenv("AZURE_STORAGE_ACCOUNT", "stgcorecapdata")
+        account_name = os.getenv("AZURE_STORAGE_ACCOUNT", "stglegacydata")
         try:
             from azure.identity import DefaultAzureCredential
             from azure.storage.filedatalake import DataLakeServiceClient

@@ -1,4 +1,4 @@
-"""P0 agent-assisted analysis for the CoreCap -> Simplicity demo.
+"""P0 agent-assisted analysis for the Legacy -> Target demo.
 
 These agents produce evidence-backed recommendations only. They do not approve mappings,
 transform source values, load a target, or assign migration waves.
@@ -134,7 +134,7 @@ class MigrationAgentCoordinator:
         }
         readiness = self.review.run(classification, profile, mapping)
         return {
-            "source_firm": "CoreCap", "target_firm": "Simplicity", "scope": scope,
+            "source_firm": "Legacy", "target_firm": "Target", "scope": scope,
             "classification": classification, "profile": profile, "mapping": mapping,
             "review": readiness, "execution": {"target_loading": "DEFERRED", "wave_assignment": "DEFERRED"},
         }

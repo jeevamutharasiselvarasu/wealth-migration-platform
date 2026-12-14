@@ -3,7 +3,7 @@ from fastapi import FastAPI
 
 from simulated_target_service import database
 
-app = FastAPI(title="Simulated Simplicity target system", docs_url=None, redoc_url=None)
+app = FastAPI(title="Simulated Target system", docs_url=None, redoc_url=None)
 
 
 @app.on_event("startup")

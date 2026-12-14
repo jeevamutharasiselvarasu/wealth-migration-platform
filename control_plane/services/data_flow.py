@@ -56,10 +56,10 @@ def build_flow(lineage: List[Tuple], manifest: Dict[str, Any], raw_files: List[D
                     "key": (canon.get(entity) or {}).get("key")})
     layers = [
         {"name": "Source files", "detail": f"{len(raw_files)} file(s) in the landing folder", "where": manifest.get("container", "")},
-        {"name": "Raw tables", "detail": "loaded as received, plus file name and row number", "where": "XODUS database · xodus_raw"},
-        {"name": "Canonical", "detail": "mapped, rules and code sets applied", "where": "XODUS database · xodus_canonical"},
-        {"name": "Mirror", "detail": "shaped like the live tables, checked by stage 10", "where": "XODUS database · xodus_mirror"},
-        {"name": "Live tables", "detail": "merged after sign-off", "where": f"Simplicity · {manifest.get('liveSchema', '')}"},
+        {"name": "Raw tables", "detail": "loaded as received, plus file name and row number", "where": "Data Migration database · dm_raw"},
+        {"name": "Canonical", "detail": "mapped, rules and code sets applied", "where": "Data Migration database · dm_canonical"},
+        {"name": "Mirror", "detail": "shaped like the live tables, checked by stage 10", "where": "Data Migration database · dm_mirror"},
+        {"name": "Live tables", "detail": "merged after sign-off", "where": f"Target · {manifest.get('liveSchema', '')}"},
     ]
     return {"layers": layers, "entities": out}
 

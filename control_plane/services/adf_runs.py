@@ -1,8 +1,8 @@
-"""Starts XODUS pipelines and reads their runs through the Data Factory REST API, signed in as the service principal.
+"""Starts Data Migration pipelines and reads their runs through the Data Factory REST API, signed in as the service principal.
 
-Only the published pipelines named in the package are started, with parameters XODUS builds itself. Every request is recorded (who,
+Only the published pipelines named in the package are started, with parameters Data Migration builds itself. Every request is recorded (who,
 when, which batch) so a run always ties back to a person's approval. Run history comes from Data Factory itself, next to the log the
-pipelines write to the XODUS database.
+pipelines write to the Data Migration database.
 """
 import re
 import sqlite3
@@ -14,7 +14,7 @@ import httpx
 
 from control_plane.services import azure_connection
 
-PIPELINE = re.compile(r"^PL_XODUS_[A-Za-z0-9_]{1,80}$")
+PIPELINE = re.compile(r"^PL_DM_[A-Za-z0-9_]{1,80}$")
 _DDL = """
 CREATE TABLE IF NOT EXISTS adf_run_requests (
     request_id TEXT PRIMARY KEY, migration_id TEXT NOT NULL, batch_id TEXT, pipeline TEXT NOT NULL, adf_run_id TEXT NOT NULL,
@@ -61,7 +61,7 @@ def _call(conn: sqlite3.Connection, method: str, tail: str, http: Callable[..., 
 def start(conn: sqlite3.Connection, migration_id: str, pipeline: str, parameters: Dict[str, str], actor: str, batch_id: Optional[str] = None,
           http: Callable[..., httpx.Response] = azure_connection._default_http) -> Dict[str, Any]:
     if not PIPELINE.match(pipeline or ""):
-        raise ValueError("Only XODUS pipelines can be started from the platform.")
+        raise ValueError("Only Data Migration pipelines can be started from the platform.")
     ensure_table(conn)
     res = _call(conn, "POST", f"/pipelines/{pipeline}/createRun", http, body=parameters)
     run_id = res.get("runId")

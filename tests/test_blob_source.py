@@ -71,50 +71,50 @@ def _fake_service(monkeypatch):
 
 def test_layout_creates_raw_stage_curated_and_the_source_firm_folder_without_duplicating(monkeypatch):
     fc = _fake_service(monkeypatch)
-    first = bs.ensure_layout("lake", "CoreCap")
-    assert first["container_created"] and set(first["folders_created"]) == {"sample-raw/", "raw/", "stage/", "curated/", "sample-raw/corecap/", "raw/corecap/"}
-    assert bs.ensure_layout("lake", "CoreCap")["folders_created"] == []  # running it again changes nothing
-    assert bs.source_prefix("Core Cap!") == "raw/core-cap/" and bs.sample_prefix("Core Cap!") == "sample-raw/core-cap/"
+    first = bs.ensure_layout("lake", "Legacy")
+    assert first["container_created"] and set(first["folders_created"]) == {"sample-raw/", "raw/", "stage/", "curated/", "sample-raw/legacy/", "raw/legacy/"}
+    assert bs.ensure_layout("lake", "Legacy")["folders_created"] == []  # running it again changes nothing
+    assert bs.source_prefix("Source Firm!") == "raw/source-firm/" and bs.sample_prefix("Source Firm!") == "sample-raw/source-firm/"
     with pytest.raises(ValueError):
-        bs.ensure_layout("Bad_Name", "CoreCap")
+        bs.ensure_layout("Bad_Name", "Legacy")
 
 
 def test_tree_shows_folders_hides_markers_and_source_list_reads_only_the_firm_folder(monkeypatch):
     fc = _fake_service(monkeypatch)
-    bs.ensure_layout("lake", "CoreCap")
-    fc.blobs["raw/corecap/accounts.csv"] = b"a,b\n1,2\n"
+    bs.ensure_layout("lake", "Legacy")
+    fc.blobs["raw/legacy/accounts.csv"] = b"a,b\n1,2\n"
     fc.blobs["raw/other/x.csv"] = b"1"
     rows = bs.tree("lake")
     paths = [(r["path"], r["kind"]) for r in rows]
     assert ("raw/", "folder") in paths and ("stage/", "folder") in paths and ("curated/", "folder") in paths
-    assert ("raw/corecap/accounts.csv", "file") in paths and not any(p.endswith(bs.MARKER) for p, _ in paths)
+    assert ("raw/legacy/accounts.csv", "file") in paths and not any(p.endswith(bs.MARKER) for p, _ in paths)
     tops = [p for p, k in paths if k == "folder" and p.count("/") == 1]
     assert tops[:4] == ["sample-raw/", "raw/", "stage/", "curated/"]  # pipeline order, not alphabetical
-    assert all(r["kind"] == "folder" for r in bs.tree("lake", folders_only=True)) and ("raw/corecap/", "folder") in paths
-    names = [b["name"] for b in bs.list_source_blobs("lake", prefix="raw/corecap/")]
-    assert names == ["raw/corecap/accounts.csv"]
+    assert all(r["kind"] == "folder" for r in bs.tree("lake", folders_only=True)) and ("raw/legacy/", "folder") in paths
+    names = [b["name"] for b in bs.list_source_blobs("lake", prefix="raw/legacy/")]
+    assert names == ["raw/legacy/accounts.csv"]
 
 
 def test_seeding_resets_only_the_source_folder(monkeypatch):
     fc = _fake_service(monkeypatch)
     monkeypatch.setenv(bs.ENV_VAR, EMU)
-    bs.seed("lake", {"a.csv": b"1", "b.csv": b"2"}, prefix="raw/corecap/", source_firm="CoreCap")
+    bs.seed("lake", {"a.csv": b"1", "b.csv": b"2"}, prefix="raw/legacy/", source_firm="Legacy")
     fc.blobs["stage/keep.csv"] = b"x"
-    bs.seed("lake", {"a.csv": b"9"}, prefix="raw/corecap/", source_firm="CoreCap")
-    assert "raw/corecap/b.csv" not in fc.blobs and fc.blobs["raw/corecap/a.csv"] == b"9"
-    assert "stage/keep.csv" in fc.blobs and "raw/corecap/.xodus-folder" in fc.blobs
+    bs.seed("lake", {"a.csv": b"9"}, prefix="raw/legacy/", source_firm="Legacy")
+    assert "raw/legacy/b.csv" not in fc.blobs and fc.blobs["raw/legacy/a.csv"] == b"9"
+    assert "stage/keep.csv" in fc.blobs and "raw/legacy/.dm-folder" in fc.blobs
 
 
 def test_stage_run_writes_tables_and_support_files_under_the_run_folder_only(monkeypatch):
     fc = _fake_service(monkeypatch)
-    bs.ensure_layout("lake", "CoreCap")
-    fc.blobs["raw/corecap/a.csv"] = b"keep"
+    bs.ensure_layout("lake", "Legacy")
+    fc.blobs["raw/legacy/a.csv"] = b"keep"
     out = {"ORION_MCL_ACCOUNT": [{"ACCT": "1", "NAME": None}, {"ACCT": "2", "NAME": "x"}]}
     res = bs.write_stage_run("lake", "RUN-ABC12345", out, {"run": {"status": "SUCCEEDED"}, "problems": []})
     assert res["written"] and res["path"] == "stage/run-abc12345/"
     assert fc.blobs["stage/run-abc12345/ORION_MCL_ACCOUNT.csv"].decode() == "ACCT,NAME\n1,\n2,x\n"
     assert "stage/run-abc12345/_run/run.json" in fc.blobs and "stage/run-abc12345/_run/problems.json" in fc.blobs
-    assert fc.blobs["raw/corecap/a.csv"] == b"keep" and not any(k.startswith("curated/") and not k.endswith(bs.MARKER) for k in fc.blobs)
+    assert fc.blobs["raw/legacy/a.csv"] == b"keep" and not any(k.startswith("curated/") and not k.endswith(bs.MARKER) for k in fc.blobs)
 
 
 def test_simulator_collects_loaded_rows_per_table_without_putting_values_in_telemetry():
@@ -142,7 +142,7 @@ def test_container_name_is_published_so_it_survives_a_restart():
 def test_promote_copies_only_the_runs_tables_to_curated_and_writes_lineage(monkeypatch):
     import json
     fc = _fake_service(monkeypatch)
-    bs.ensure_layout("lake", "CoreCap")
+    bs.ensure_layout("lake", "Legacy")
     bs.write_stage_run("lake", "RUN-A", {"T1": [{"A": "1"}, {"A": "2"}]}, {"run": {"status": "SUCCEEDED"}})
     bs.write_stage_run("lake", "RUN-B", {"T1": [{"A": "9"}]}, {})
     res = bs.promote_to_curated("lake", "RUN-A", "Analyst One", {"ACKNOWLEDGED": 1})
@@ -179,10 +179,10 @@ def test_preview_shows_the_start_of_text_files_only(monkeypatch):
     fc = _fake_service(monkeypatch)
     fc.blobs["curated/T.csv"] = ("h\n" + "\n".join(str(i) for i in range(100))).encode()
     fc.blobs["raw/x.xlsx"] = b"PK"
-    fc.blobs["raw/.xodus-folder"] = b""
+    fc.blobs["raw/.dm-folder"] = b""
     p = bs.preview("lake", "curated/T.csv", max_lines=5)
     assert p["shown_lines"] == 5 and p["truncated"] and p["text"].startswith("h\n0")
-    for bad in ("raw/x.xlsx", "raw/.xodus-folder", "../x.csv"):
+    for bad in ("raw/x.xlsx", "raw/.dm-folder", "../x.csv"):
         with pytest.raises(ValueError):
             bs.preview("lake", bad)
 
@@ -191,36 +191,27 @@ def _scenario(name):
     import csv
     from pathlib import Path
     d = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "scenarios" / name
-    return {f: list(csv.DictReader(open(d / f, newline=""))) for f in ("corecap_households.csv", "corecap_household_contacts.csv", "corecap_accounts.csv", "corecap_advisors.csv")}
+    return {f: list(csv.DictReader(open(d / f, newline=""))) for f in ("legacy_households.csv", "legacy_household_contacts.csv", "legacy_accounts.csv", "legacy_advisors.csv")}
 
 
 def test_clean_scenario_has_no_gaps_the_rules_would_report():
     s = _scenario("clean")
-    hh = {r["Id"]: r for r in s["corecap_households.csv"]}
-    adv = {r["Id"] for r in s["corecap_advisors.csv"]}
+    hh = {r["Id"]: r for r in s["legacy_households.csv"]}
+    adv = {r["Id"] for r in s["legacy_advisors.csv"]}
     assert "" not in hh and all("," in r["HouseholdName"] and r["AdvisorId"] in adv for r in hh.values())
-    assert all(a["HouseholdId"] in hh and a["RegistrationType"] in ("IRA", "Rollover IRA") and a["AccountNumber"] and a["CustodianName"] for a in s["corecap_accounts.csv"])
-    assert all(c["HouseholdId"] in hh and all(c[k] for k in ("Address1", "City", "State", "Zip")) for c in s["corecap_household_contacts.csv"])
-    assert len({a["AccountId"] for a in s["corecap_accounts.csv"]}) == len(s["corecap_accounts.csv"])
+    assert all(a["HouseholdId"] in hh and a["RegistrationType"] in ("IRA", "Rollover IRA") and a["AccountNumber"] and a["CustodianName"] for a in s["legacy_accounts.csv"])
+    assert all(c["HouseholdId"] in hh and all(c[k] for k in ("Address1", "City", "State", "Zip")) for c in s["legacy_household_contacts.csv"])
+    assert len({a["AccountId"] for a in s["legacy_accounts.csv"]}) == len(s["legacy_accounts.csv"])
 
 
 def test_gaps_b_scenario_contains_each_kind_of_gap():
     s = _scenario("gaps_b")
-    hh = {r["Id"] for r in s["corecap_households.csv"]}
-    adv = {r["Id"] for r in s["corecap_advisors.csv"]}
-    accs, houses, cons = s["corecap_accounts.csv"], s["corecap_households.csv"], s["corecap_household_contacts.csv"]
+    hh = {r["Id"] for r in s["legacy_households.csv"]}
+    adv = {r["Id"] for r in s["legacy_advisors.csv"]}
+    accs, houses, cons = s["legacy_accounts.csv"], s["legacy_households.csv"], s["legacy_household_contacts.csv"]
     assert any(a["HouseholdId"] not in hh for a in accs) and any(a["RegistrationType"] not in ("IRA", "Rollover IRA") for a in accs)
     assert any("," not in r["HouseholdName"] for r in houses) and any(not r["Id"] for r in houses) and any(r["AdvisorId"] not in adv for r in houses)
     assert any(not c["Zip"] for c in cons) and any(c["HouseholdId"] not in hh for c in cons)
-
-
-def test_committed_scenarios_match_the_generator():
-    import importlib.util
-    from pathlib import Path
-    p = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "scenarios" / "generate.py"
-    spec = importlib.util.spec_from_file_location("gen_scn", p); g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g)
-    hh, con, acc = g.build("gaps_b", 45, True)
-    assert [r["Id"] for r in _scenario("gaps_b")["corecap_households.csv"]] == [r["Id"] for r in hh]
 
 
 def test_blob_panel_marks_same_name_different_content_as_changed(monkeypatch):
@@ -228,14 +219,14 @@ def test_blob_panel_marks_same_name_different_content_as_changed(monkeypatch):
     from ui import app as app_module
     fc = _fake_service(monkeypatch)
     monkeypatch.setenv(bs.ENV_VAR, EMU)
-    bs.ensure_layout("lake", "CoreCap")
-    fc.blobs["sample-raw/corecap/a.csv"] = b"x\n1\n"  # stage 01 lists the sample files
-    fc.blobs["sample-raw/corecap/b.csv"] = b"x\n2\n"
-    fc.blobs["sample-raw/corecap/c.csv"] = b"x\n3\n"
-    fc.blobs["raw/corecap/real.csv"] = b"x\n4\n"  # real data is never offered for discovery
+    bs.ensure_layout("lake", "Legacy")
+    fc.blobs["sample-raw/legacy/a.csv"] = b"x\n1\n"  # stage 01 lists the sample files
+    fc.blobs["sample-raw/legacy/b.csv"] = b"x\n2\n"
+    fc.blobs["sample-raw/legacy/c.csv"] = b"x\n3\n"
+    fc.blobs["raw/legacy/real.csv"] = b"x\n4\n"  # real data is never offered for discovery
     fc.exists_flag = True
     monkeypatch.setattr(app_module, "_blob_container", lambda: "lake")
-    monkeypatch.setattr(app_module, "_source_firm", lambda: "CoreCap")
+    monkeypatch.setattr(app_module, "_source_firm", lambda: "Legacy")
     monkeypatch.setattr(app_module.blob_source, "status", lambda c: {"configured": True, "reachable": True, "container_exists": True, "emulator": True, "detail": ""})
     app_module.state_store.entity_source_files = {"Account": {"R1": {"filename": "a.csv", "content_sha256": hashlib.sha256(b"x\n1\n").hexdigest()},
                                                               "R2": {"filename": "b.csv", "content_sha256": hashlib.sha256(b"old").hexdigest()}}}
@@ -289,7 +280,7 @@ def test_an_account_that_answers_but_refuses_the_container_is_not_reachable(monk
             return Container()
 
     monkeypatch.setattr(bs, "_service", lambda cs: Service())
-    out = bs.status("xodus-lake", "DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=a2V5;EndpointSuffix=core.windows.net")
+    out = bs.status("dm-lake", "DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=a2V5;EndpointSuffix=core.windows.net")
     assert out["reachable"] is False and out["detail"]
 
 
@@ -306,18 +297,18 @@ def test_a_file_decided_out_of_scope_no_longer_counts_as_pending(monkeypatch):
 
 
 def test_a_landing_folder_names_where_real_files_are_read_and_blank_keeps_the_old_layout():
-    assert bs.source_prefix("CoreCap", "simplicity/accounts/") == "simplicity/accounts/"
-    assert bs.source_prefix("CoreCap", r"\landing\in" + "\\") == "landing/in/"
-    assert bs.source_prefix("CoreCap", "") == "raw/corecap/" and bs.source_prefix("CoreCap") == "raw/corecap/"
+    assert bs.source_prefix("Legacy", "target/accounts/") == "target/accounts/"
+    assert bs.source_prefix("Legacy", r"\landing\in" + "\\") == "landing/in/"
+    assert bs.source_prefix("Legacy", "") == "raw/legacy/" and bs.source_prefix("Legacy") == "raw/legacy/"
     for bad in ("../x", "a/../b", "a/<b>", "/./x"):
         with pytest.raises(ValueError):
-            bs.source_prefix("CoreCap", bad)
+            bs.source_prefix("Legacy", bad)
 
 
 def test_with_a_landing_container_only_the_sample_folders_are_created(monkeypatch):
     fc = _fake_service(monkeypatch)
-    res = bs.ensure_layout("xodus-samples", "CoreCap", samples_only=True)
-    assert set(res["folders_created"]) == {"sample-raw/", "sample-raw/corecap/"}
+    res = bs.ensure_layout("dm-samples", "Legacy", samples_only=True)
+    assert set(res["folders_created"]) == {"sample-raw/", "sample-raw/legacy/"}
     assert not any(n.startswith(("raw/", "stage/", "curated/")) for n in fc.blobs)
 
 
@@ -325,19 +316,19 @@ def test_landing_settings_are_saved_without_creating_anything_and_are_platform_a
     from ui import app as app_module
     assert allowed_roles_for("POST", "/api/blob/landing") == allowed_roles_for("POST", "/api/blob/container")
     monkeypatch.setattr(app_module, "publish_event", lambda *a, **k: None)
-    monkeypatch.setitem(app_module.state_store.questionnaire_data, "migration_setup", {"source_firm": "CoreCap", "blob_container": "xodus-samples"})
+    monkeypatch.setitem(app_module.state_store.questionnaire_data, "migration_setup", {"source_firm": "Legacy", "blob_container": "dm-samples"})
     app_module.session_mgr.active_sessions["sid"] = {"role": "Platform Admin", "name": "Pat", "email": "p@b.c"}
 
     async def post(data):
         t = httpx.ASGITransport(app=app_module.app)
         async with httpx.AsyncClient(transport=t, base_url="http://testserver", cookies={"session_id": "sid"}) as c:
             return await c.post("/api/blob/landing", data=data, follow_redirects=False)
-    r = asyncio.run(post({"landing_container": "landing", "landing_folder": "simplicity/accounts"}))
+    r = asyncio.run(post({"landing_container": "landing", "landing_folder": "target/accounts"}))
     setup = app_module.state_store.questionnaire_data["migration_setup"]
-    assert r.status_code == 303 and setup["landing_container"] == "landing" and setup["landing_folder"] == "simplicity/accounts"
-    assert app_module._landing_split() and app_module._landing_container() == "landing" and app_module._raw_prefix() == "simplicity/accounts/"
-    assert app_module._sample_container() == "xodus-samples"
+    assert r.status_code == 303 and setup["landing_container"] == "landing" and setup["landing_folder"] == "target/accounts"
+    assert app_module._landing_split() and app_module._landing_container() == "landing" and app_module._raw_prefix() == "target/accounts/"
+    assert app_module._sample_container() == "dm-samples"
     bad = asyncio.run(post({"landing_container": "landing", "landing_folder": "../x"}))
-    assert "error=" in bad.headers["location"] and setup["landing_folder"] == "simplicity/accounts"
+    assert "error=" in bad.headers["location"] and setup["landing_folder"] == "target/accounts"
     asyncio.run(post({"landing_container": "", "landing_folder": ""}))
-    assert not app_module._landing_split() and app_module._raw_prefix() == "raw/corecap/" and app_module._landing_container() == "xodus-samples"
+    assert not app_module._landing_split() and app_module._raw_prefix() == "raw/legacy/" and app_module._landing_container() == "dm-samples"

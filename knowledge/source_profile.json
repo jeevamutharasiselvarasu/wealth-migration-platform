@@ -1,6 +1,6 @@
 {
   "system": "Amplify / Schwab PAS / Black Diamond",
-  "migration_id": "MIG-CORECAP-2026",
+  "migration_id": "MIG-LEGACY-2026",
   "custodians": [
     "Charles Schwab",
     "Fidelity Institutional"

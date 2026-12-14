@@ -24,7 +24,7 @@ def test_opt_out_and_missing_file(tmp_path, monkeypatch):
     f = tmp_path / ".env"
     f.write_text("XT_OPT=1\n", encoding="utf-8")
     monkeypatch.delenv("XT_OPT", raising=False)
-    monkeypatch.setenv("XODUS_LOAD_DOTENV", "0")
+    monkeypatch.setenv("DM_LOAD_DOTENV", "0")
     assert env_file.load_env_file(f) == []
-    monkeypatch.delenv("XODUS_LOAD_DOTENV")
+    monkeypatch.delenv("DM_LOAD_DOTENV")
     assert env_file.load_env_file(tmp_path / "nope.env") == []

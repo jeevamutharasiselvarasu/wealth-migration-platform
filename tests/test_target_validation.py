@@ -14,7 +14,7 @@ ENT = {
 
 
 def plan():
-    return tv.build_plan(schema="simplicity", staging_schema="staging", entities=ENT)
+    return tv.build_plan(schema="target", staging_schema="staging", entities=ENT)
 
 
 def by(checks, name, entity=None):
@@ -29,14 +29,14 @@ def test_plan_builds_one_count_query_per_check_with_bracketed_identifiers():
     assert any(c["check"] == "NO_ORPHANS" and c["entity"] == "Account" for c in p)
     sqls = [c["sql"] for c in p if c["sql"]]
     assert all(q.startswith("SELECT COUNT(") for q in sqls)
-    assert any("FROM [staging].[Account]" in q for q in sqls) and any("[simplicity].[ORION_MCL_ACCOUNT]" in q for q in sqls)
+    assert any("FROM [staging].[Account]" in q for q in sqls) and any("[target].[ORION_MCL_ACCOUNT]" in q for q in sqls)
     assert not any("DROP" in q.upper() or "DELETE" in q.upper() or "UPDATE" in q.upper() for q in sqls)
 
 
 def test_unsafe_identifiers_are_refused():
     bad = {"Account": {**ENT["Account"], "tables": {"T; DROP TABLE x": {"columns": {}, "required": []}}}}
     with pytest.raises(ValueError):
-        tv.build_plan(schema="simplicity", staging_schema="staging", entities=bad)
+        tv.build_plan(schema="target", staging_schema="staging", entities=bad)
 
 
 def test_evaluate_turns_counts_into_findings_without_values():
@@ -59,7 +59,7 @@ def test_evaluate_turns_counts_into_findings_without_values():
 def test_all_clear_passes_and_a_missing_or_failed_run_is_not_a_pass():
     ok = lambda sql: 60 if sql.startswith("SELECT COUNT(*) FROM [staging].[Account]") else (30 if sql.startswith("SELECT COUNT(*) FROM [staging].[Household]") else 0)
     clean = {**ENT["Household"], "unmapped_required": []}
-    p = tv.build_plan(schema="simplicity", staging_schema="staging", entities={**ENT, "Household": clean})
+    p = tv.build_plan(schema="target", staging_schema="staging", entities={**ENT, "Household": clean})
     checks = tv.evaluate(p, ok, {"status": "SUCCEEDED"})
     assert tv.overall(checks) == "PASS"
     assert by(tv.evaluate(p, ok, None), "PIPELINE_RUN")[0]["status"] == "NOT_EVALUATED"
@@ -78,7 +78,7 @@ def conn(tmp_path, monkeypatch):
     c = sqlite3.connect(tmp_path / "t.db")
     c.row_factory = sqlite3.Row
     st.ensure_table(c)
-    st.save(c, "Ann", {"server": "s.database.windows.net", "database_name": "xodus", "username": "u", "password_env_var": "SQL_TEST_PW", "schema_name": "simplicity"})
+    st.save(c, "Ann", {"server": "s.database.windows.net", "database_name": "dm", "username": "u", "password_env_var": "SQL_TEST_PW", "schema_name": "target"})
     monkeypatch.setenv("SQL_TEST_PW", "secret-pw")
     return c
 
@@ -132,20 +132,20 @@ def test_routes_are_role_gated_like_mapping_validation():
 def test_entity_without_a_mapped_key_column_is_compared_by_row_count():
     ent = {"Client": {"staging_table": "Client", "expected_rows": 40, "key": "CLIENT_ID", "unmapped_required": [],
                       "tables": {"ORION_MCL_CLIENT": {"columns": {"CITY": "CITY"}, "required": []}}}}
-    p = tv.build_plan(schema="simplicity", staging_schema="staging", entities=ent)
+    p = tv.build_plan(schema="target", staging_schema="staging", entities=ent)
     assert not any(c["check"] == "KEYS_LOADED" for c in p)
     ok = tv.evaluate(p, lambda q: 40, None)
     assert [c["status"] for c in ok if c["check"] == "ROWS_LOADED"] == ["PASS"]
     short = tv.evaluate(p, lambda q: 39 if "ORION_MCL_CLIENT" in q else 40, None)
     assert [c["status"] for c in short if c["check"] == "ROWS_LOADED"] == ["FAIL"]
     none = {"Client": {**ent["Client"], "expected_rows": None}}
-    assert [c["status"] for c in tv.evaluate(tv.build_plan(schema="simplicity", staging_schema="staging", entities=none), lambda q: 5, None) if c["check"] == "ROWS_LOADED"] == ["WARN"]
+    assert [c["status"] for c in tv.evaluate(tv.build_plan(schema="target", staging_schema="staging", entities=none), lambda q: 5, None) if c["check"] == "ROWS_LOADED"] == ["WARN"]
 
 
 def test_coded_values_are_compared_with_the_targets_reference_list():
     ent = {"Account": {**ENT["Account"], "tables": {"ORION_MCL_ACCOUNT": {**ENT["Account"]["tables"]["ORION_MCL_ACCOUNT"],
                                                                           "code_lists": {"CUSTODIAN": ["Schwab", "Pershing", "O'Neil & Co", " "], "ACCOUNT_TYPE": []}}}}}
-    p = tv.build_plan(schema="simplicity", staging_schema="staging", entities=ent)
+    p = tv.build_plan(schema="target", staging_schema="staging", entities=ent)
     ref = by(p, "VALUES_IN_REFERENCE_LIST")
     assert len(ref) == 1 and ref[0]["field"] == "CUSTODIAN" and ref[0]["expected"] == 3  # blank codes and empty lists are skipped
     assert "NOT IN (N'O''Neil & Co', N'Pershing', N'Schwab')" in ref[0]["sql"]  # quotes escaped, never a value read back

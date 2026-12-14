@@ -5,7 +5,7 @@ import pytest
 
 from control_plane.services import git_connection as gc
 
-GOOD = {"repository": "https://github.com/acme/xodus-adf-artifacts.git", "branch": "", "adf_folder": "", "token_env_var": ""}
+GOOD = {"repository": "https://github.com/acme/dm-adf-artifacts.git", "branch": "", "adf_folder": "", "token_env_var": ""}
 PKG = {"pipeline/PL_X.json": "{}", "dataset/DS_A.json": "{}", "linkedService/LS_A.json": "{}", "sql/usp_load_all.sql": "select 1", "arm/ARMTemplateForFactory.json": "{}", "manifest.json": "{}"}
 
 
@@ -22,7 +22,7 @@ def _resp(status, body=None):
 
 def test_validation_normalises_the_repository_and_rejects_typed_tokens_and_bad_names():
     v = gc.validate(GOOD)
-    assert v == {"repository": "acme/xodus-adf-artifacts", "branch": "main", "adf_folder": "adf", "token_env_var": "GITHUB_ADF_TOKEN"}
+    assert v == {"repository": "acme/dm-adf-artifacts", "branch": "main", "adf_folder": "adf", "token_env_var": "GITHUB_ADF_TOKEN"}
     for key, bad in [("repository", "not a repo"), ("repository", "a/b/c"), ("branch", "../x"), ("adf_folder", "a/b"),
                      ("token_env_var", "ghp_realtokenpastedbymistake"), ("token_env_var", "POSTGRES_PASSWORD")]:
         with pytest.raises(ValueError):
@@ -43,7 +43,7 @@ def _api(push=True, branch=200, seen=None):
             seen.append((method, url.replace(gc.API, ""), kw))
         assert "Bearer tok" in kw["headers"]["Authorization"]
         path = url.replace(gc.API, "")
-        if method == "GET" and path == "/repos/acme/xodus-adf-artifacts":
+        if method == "GET" and path == "/repos/acme/dm-adf-artifacts":
             return _resp(200, {"permissions": {"push": push}})
         if method == "GET" and "/branches/" in path:
             return _resp(branch)
@@ -56,7 +56,7 @@ def _api(push=True, branch=200, seen=None):
                 {"path": "adf/pipeline/OLD.json", "type": "blob"}, {"path": "adf/pipeline/PL_X.json", "type": "blob"},
                 {"path": "adf/linkedService/LS_BLOB.json", "type": "blob"}, {"path": "adf/linkedService/LS_ADLS_Staging.json", "type": "blob"},
                 {"path": "adf/linkedService/LS_KeyVault.json", "type": "blob"}, {"path": "adf/linkedService/LS_SQL_Target.json", "type": "blob"}, {"path": "adf/factory/f.json", "type": "blob"},
-                {"path": "xodus/MIG-0/manifest.json", "type": "blob"}, {"path": "README.md", "type": "blob"}, {"path": "adf/dataset", "type": "tree"}]})
+                {"path": "dm/MIG-0/manifest.json", "type": "blob"}, {"path": "README.md", "type": "blob"}, {"path": "adf/dataset", "type": "tree"}]})
         if method == "POST" and path.endswith("/git/trees"):
             return _resp(201, {"sha": "tree1"})
         if method == "POST" and path.endswith("/git/commits"):
@@ -79,8 +79,8 @@ def test_connection_statuses(conn, monkeypatch):
 
 def test_layout_puts_native_adf_json_under_the_root_folder_and_the_rest_beside_it():
     out = gc.layout({"adf_folder": "adf"}, "MIG-1", PKG)
-    assert set(out) == {"adf/pipeline/PL_X.json", "adf/dataset/DS_A.json", "adf/linkedService/LS_A.json", "xodus/MIG-1/sql/usp_load_all.sql",
-                        "xodus/MIG-1/arm/ARMTemplateForFactory.json", "xodus/MIG-1/manifest.json"}
+    assert set(out) == {"adf/pipeline/PL_X.json", "adf/dataset/DS_A.json", "adf/linkedService/LS_A.json", "dm/MIG-1/sql/usp_load_all.sql",
+                        "dm/MIG-1/arm/ARMTemplateForFactory.json", "dm/MIG-1/manifest.json"}
     for bad in ("../evil.json", "/abs.json", "pipeline/../../x.json"):
         with pytest.raises(ValueError):
             gc.layout({"adf_folder": "adf"}, "MIG-1", {bad: "x"})
@@ -171,7 +171,7 @@ def test_publish_stage_page_renders_with_the_button_disabled_until_a_package_and
     assert "<fieldset disabled" in r.text.split('data-testid="publish-card"')[1]  # nothing to publish and no tested connection in a fresh test database
 
 
-def test_replace_deletes_only_old_xodus_files_never_linked_services_or_other_paths(conn, monkeypatch):
+def test_replace_deletes_only_old_dm_files_never_linked_services_or_other_paths(conn, monkeypatch):
     monkeypatch.setenv("GITHUB_ADF_TOKEN", "tok")
     gc.save(conn, "Ann", GOOD)
     gc.test_connection(conn, _api())
@@ -179,7 +179,7 @@ def test_replace_deletes_only_old_xodus_files_never_linked_services_or_other_pat
     out = gc.publish(conn, "Ann", "MIG-1", PKG, "msg", _api(seen=seen), replace=True)
     tree = [kw for m, p, kw in seen if p.endswith("/git/trees") and m == "POST"][0]["json"]["tree"]
     deleted = sorted(e["path"] for e in tree if "sha" in e and e["sha"] is None)
-    assert deleted == ["adf/pipeline/OLD.json", "xodus/MIG-0/manifest.json"] and out["removed"] == 2
+    assert deleted == ["adf/pipeline/OLD.json", "dm/MIG-0/manifest.json"] and out["removed"] == 2
     patch = [kw for m, p, kw in seen if m == "PATCH"][0]
     assert patch["json"]["force"] is False
     assert gc.publish(conn, "Ann", "MIG-1", PKG, "msg", _api())["removed"] == 0

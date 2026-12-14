@@ -13,7 +13,7 @@
     <div style="display:flex;gap:6px;align-items:flex-start"><a href="/target-setup" class="btn g sm">← Target system</a></div>
   </div>
   {% if not target_system %}<div class="exc">Confirm the target system first (Target system), then set its code values here.</div>{% endif %}
-  <div class="ins">These values are data in the package (<span class="font-mono">xodus_ref.target_code_map</span>); the mirror procedure translates the canonical code on the way to the target. A change reaches a migration when its package is regenerated, merged and set up.</div>
+  <div class="ins">These values are data in the package (<span class="font-mono">dm_ref.target_code_map</span>); the mirror procedure translates the canonical code on the way to the target. A change reaches a migration when its package is regenerated, merged and set up.</div>
 
   {% for cs in sets %}
   <section class="card" id="set-{{ cs.name }}">

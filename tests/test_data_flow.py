@@ -2,7 +2,7 @@
 import re
 
 from control_plane.services import data_flow as df
-from tests.test_xodus_pipelines import RAW, build
+from tests.test_dm_pipelines import RAW, build
 
 
 def _flow():
@@ -22,9 +22,9 @@ def test_each_entity_traces_file_columns_to_canonical_fields_to_live_columns():
     assert [e["entity"] for e in flow["entities"]] == ["Household", "Account"]
     acct = next(e for e in flow["entities"] if e["entity"] == "Account")
     src = acct["sources"][0]
-    assert src["file"] == "corecap_accounts.csv" and set(src["used"]) == {"AccountNumber", "CustodianName", "RepCode", "HouseholdId"} and src["unused"] == []
+    assert src["file"] == "legacy_accounts.csv" and set(src["used"]) == {"AccountNumber", "CustodianName", "RepCode", "HouseholdId"} and src["unused"] == []
     by_field = {f["field"]: f for f in acct["fields"]}
-    assert by_field["ACCT_NUM"]["from"] == [{"file": "corecap_accounts.csv", "column": "AccountNumber", "expression": "DIRECT_COPY"}]
+    assert by_field["ACCT_NUM"]["from"] == [{"file": "legacy_accounts.csv", "column": "AccountNumber", "expression": "DIRECT_COPY"}]
     assert by_field["REP_CODE"]["from"][0]["expression"] == "TRIM"
     assert by_field["CUSTODIAN_CODE"]["from"] == [] and by_field["CUSTODIAN_CODE"]["steps"][0]["step"] == "DERIVATION"  # no file column: derived
     assert {m["column"]: m["field"] for m in acct["mirror"]} == {"ACCOUNT_NUMBER": "ACCT_NUM", "CUSTODIAN": "CUSTODIAN_CODE"}
@@ -34,7 +34,7 @@ def test_each_entity_traces_file_columns_to_canonical_fields_to_live_columns():
 
 def test_columns_a_file_has_but_no_mapping_reads_are_listed_as_unused():
     pkg = build()
-    wide = [{"file_name": "corecap_households.csv", "columns": ["AdvisorId", "Id", "HouseholdName", "Notes", "InternalFlag"]}, RAW[1]]
+    wide = [{"file_name": "legacy_households.csv", "columns": ["AdvisorId", "Id", "HouseholdName", "Notes", "InternalFlag"]}, RAW[1]]
     flow = df.build_flow(pkg["lineage"], pkg["manifest"], wide)
     hh = next(e for e in flow["entities"] if e["entity"] == "Household")
     assert hh["sources"][0]["unused"] == ["Notes", "InternalFlag"]

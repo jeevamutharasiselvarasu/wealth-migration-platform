@@ -1,4 +1,4 @@
-/* Data Migration product styles, taken unchanged from the Xodus suite template (data-migration.html). */
+/* Data Migration product styles, taken unchanged from the Data Migration suite template (data-migration.html). */
 /* Layout: suite bar, then a white-labelled product bar, then a pipeline rail beside the work area. Blue is the Data Migration colour; the client brand colour recolours the product itself. */
 :root{--shell:#0B1F33;--acc:#27C978}
 .btn.ok{background:var(--acc)}

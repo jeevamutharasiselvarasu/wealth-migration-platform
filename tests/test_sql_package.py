@@ -34,7 +34,7 @@ def test_build_emits_staging_tables_one_insert_per_target_table_and_a_procedure(
     assert "INSERT INTO [dbo].[T] ([ACCT_NO], [OPEN_DT])" in sql and "FROM [staging].[Account] AS s" in sql
     assert "s.[ACCT_NUM] AS [ACCT_NO]" in sql and "TRY_CONVERT(date, LTRIM(RTRIM(s.[OPEN_DATE])), 101)" in sql and "REG_CD" not in sql
     assert "[OPEN_DATE] nvarchar(4000)" in files["sql/00_staging_tables.sql"] and "REG_TYPE" not in files["sql/00_staging_tables.sql"]
-    assert "CREATE OR ALTER PROCEDURE [dbo].[usp_xodus_load_all]" in files["sql/usp_load_all.sql"] and "ROLLBACK" in files["sql/usp_load_all.sql"]
+    assert "CREATE OR ALTER PROCEDURE [dbo].[usp_dm_load_all]" in files["sql/usp_load_all.sql"] and "ROLLBACK" in files["sql/usp_load_all.sql"]
     assert m["carrier"] == "SQL" and m["executed"] is False and m["entities"]["Account"]["approvedMappings"] == 2
     assert any("T.REP" in w for w in m["warnings"])  # a required field without an approved mapping is reported
 
@@ -66,15 +66,15 @@ def test_each_rule_type_translates_and_quotes_literals():
 
 
 def test_lookup_reads_the_parent_staging_table_and_creates_it():
-    rule = _rule("LOOKUP", {"parent_file": "corecap_advisors.csv", "parent_key": "ADVISOR_ID", "return_column": "Name"})
+    rule = _rule("LOOKUP", {"parent_file": "legacy_advisors.csv", "parent_key": "ADVISOR_ID", "return_column": "Name"})
     expr = sp.translate("RULE:L@1", "REP_CD", rule)
-    assert "FROM [staging].[lkp_corecap_advisors] AS l" in expr and "l.[Name]" in expr and "= LTRIM(RTRIM(s.[REP_CD]))" in expr
+    assert "FROM [staging].[lkp_legacy_advisors] AS l" in expr and "l.[Name]" in expr and "= LTRIM(RTRIM(s.[REP_CD]))" in expr
     spec = _spec()
     maps = [{"entity_name": "Account", "target_field": "T.REP", "canonical_field": "REP_CD", "transformation_expression": "RULE:L@1", "status": "APPROVED"}]
     pkg = sp.build("M", spec, maps, {"RULE:L@1": rule}, azure_simulated.simulated_environment("M"), "Ann")
     ddl = pkg["files"]["sql/00_staging_tables.sql"]
-    assert "[staging].[lkp_corecap_advisors]" in ddl and "[ADVISOR_ID] nvarchar(4000)" in ddl and "[Name] nvarchar(4000)" in ddl
-    assert "lkp_corecap_advisors" in pkg["manifest"]["stagingTables"]
+    assert "[staging].[lkp_legacy_advisors]" in ddl and "[ADVISOR_ID] nvarchar(4000)" in ddl and "[Name] nvarchar(4000)" in ddl
+    assert "lkp_legacy_advisors" in pkg["manifest"]["stagingTables"]
 
 
 def test_concat_sources_are_created_as_staging_columns():

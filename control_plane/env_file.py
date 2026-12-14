@@ -2,7 +2,7 @@
 
 Docker passes .env in through docker-compose; uvicorn started by hand does not read it.
 Existing non-empty environment variables always win, values are never logged, and no
-extra dependency is needed. Set XODUS_LOAD_DOTENV=0 to switch it off.
+extra dependency is needed. Set DM_LOAD_DOTENV=0 to switch it off.
 """
 import os
 import sys
@@ -31,7 +31,7 @@ def parse_env_text(text: str) -> dict:
 
 def load_env_file(path=None) -> list:
     """Set variables from the file that are not already set. Returns the names that were set."""
-    if os.environ.get("XODUS_LOAD_DOTENV", "1").strip().lower() in ("0", "false", "no", "off"):
+    if os.environ.get("DM_LOAD_DOTENV", "1").strip().lower() in ("0", "false", "no", "off"):
         return []
     path = Path(path) if path else DEFAULT_PATH
     if not path.is_file():

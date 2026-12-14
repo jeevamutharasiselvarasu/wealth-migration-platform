@@ -3,7 +3,7 @@
 Rules (security first, because the site can be public):
 - Passwords are never stored or logged; only a salted scrypt hash is kept.
 - A new registration is PENDING with no roles until a Platform Admin approves it and assigns roles.
-  The only exception is the bootstrap administrator: the email in XODUS_BOOTSTRAP_ADMIN_EMAIL, or, when that is not set, the very
+  The only exception is the bootstrap administrator: the email in DM_BOOTSTRAP_ADMIN_EMAIL, or, when that is not set, the very
   first registration on an empty user table.
 - Repeated wrong passwords lock the account for a while; unknown emails cost the same time as known ones.
 - Emails of the built-in demo users are reserved and cannot be registered.
@@ -239,4 +239,4 @@ def delete_user(conn: sqlite3.Connection, actor_email: str, target_email: str) -
 
 
 def bootstrap_admin_email() -> str:
-    return os.getenv("XODUS_BOOTSTRAP_ADMIN_EMAIL", "").strip().lower()
+    return os.getenv("DM_BOOTSTRAP_ADMIN_EMAIL", "").strip().lower()

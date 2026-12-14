@@ -1,8 +1,8 @@
-"""Live validation: read-only checks on the live tables in Simplicity after a batch was promoted.
+"""Live validation: read-only checks on the live tables in Target after a batch was promoted.
 
-Target validation (before promotion) checks the mirror in the XODUS database; this checks what actually landed in the live tables.
+Target validation (before promotion) checks the mirror in the Data Migration database; this checks what actually landed in the live tables.
 The two databases cannot be queried together, so it relies on what the promotion recorded (the signed-off mirror counts and the
-rows the merge inserted or updated) plus checks inside Simplicity. Counts only; for a failed check, the identifiers of up to 50
+rows the merge inserted or updated) plus checks inside Target. Counts only; for a failed check, the identifiers of up to 50
 failing rows are kept (keys only, never other values). Nothing is changed.
 """
 import json

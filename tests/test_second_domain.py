@@ -63,8 +63,8 @@ print(json.dumps({
 def _run():
     (FIX / "knowledge").mkdir(exist_ok=True)
     (FIX / "platform_knowledge").mkdir(exist_ok=True)
-    env = {**os.environ, "XODUS_FIRM_CONFIG": str(FIX / "firm_config.yaml"), "XODUS_PLATFORM_KNOWLEDGE_DIR": str(FIX / "platform_knowledge"),
-           "XODUS_KNOWLEDGE_DIR": str(FIX / "knowledge"), "PYTHONUTF8": "1"}
+    env = {**os.environ, "DM_FIRM_CONFIG": str(FIX / "firm_config.yaml"), "DM_PLATFORM_KNOWLEDGE_DIR": str(FIX / "platform_knowledge"),
+           "DM_KNOWLEDGE_DIR": str(FIX / "knowledge"), "PYTHONUTF8": "1"}
     out = subprocess.run([sys.executable, "-c", SCRIPT, str(FIX)], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120)
     assert out.returncode == 0, out.stderr[-1500:]
     return json.loads(out.stdout.strip().splitlines()[-1])

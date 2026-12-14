@@ -119,7 +119,7 @@ def propose(conn: sqlite3.Connection, migration_id: str, canonical_fields: Dict[
             for old in conn.execute("SELECT * FROM target_mappings WHERE migration_id = ? AND entity_name = ? AND target_field = ? AND spec_version <> ?",
                                     (migration_id, entity, field["name"], version)).fetchall():
                 conn.execute("INSERT INTO target_mapping_history (history_id, target_mapping_id, prior_status, prior_expression, prior_reviewer, prior_comments, "
-                             "prior_reviewed_utc, revised_by, revision_reason, revised_utc) VALUES (?, ?, ?, ?, ?, ?, ?, 'XODUS', ?, ?)",
+                             "prior_reviewed_utc, revised_by, revision_reason, revised_utc) VALUES (?, ?, ?, ?, ?, ?, ?, 'Data Migration', ?, ?)",
                              ("THIST-" + uuid.uuid4().hex[:12].upper(), old["target_mapping_id"], old["status"], old["transformation_expression"], old["reviewer"],
                               old["review_comments"], old["reviewed_utc"], f"Carried forward from target model {old['spec_version']} to {version}; approve it again", now))
                 conn.execute("UPDATE target_mappings SET spec_version = ?, status = 'PROPOSED', reviewer = NULL, review_comments = NULL, reviewed_utc = NULL "

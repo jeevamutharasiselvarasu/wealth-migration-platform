@@ -205,7 +205,7 @@ def test_bare_custodian_column_is_proposed_as_custodian_code(db):
     assert lineage["CUSTODIAN"] == "CUSTODIAN_CODE"
 
 
-# ---------------------------------------------------------------- XODUS-008 inference from business-rule text
+# ---------------------------------------------------------------- Data Migration-008 inference from business-rule text
 def test_text_rules_infer_validated_proposals_and_report_what_is_not_recognised():
     from control_plane.services import rule_inference as ri
     text = ("# heading ignored\n- Map SCH to SCHWAB, FID to FIDELITY\n- Dates are MM/DD/YYYY or YYYYMMDD\n- Strip $ and , and keep 2 decimals for amounts\n"
@@ -275,14 +275,14 @@ def test_demo_manifest_registers_a_business_rules_asset():
     import json
     from pathlib import Path
     root = Path(__file__).resolve().parents[1]
-    text = (root / "tests" / "fixtures" / "knowledge" / "corecap_business_rules.md").read_text()
+    text = (root / "tests" / "fixtures" / "knowledge" / "legacy_business_rules.md").read_text()
     from control_plane.services import rule_inference as ri
     assert sum(1 for r in ri.infer(text) if r["recognised"]) == 6
 
 
 def test_notice_text_is_cut_at_a_word_boundary():
     from ui.app import _shorten
-    long = "Synthetic demo rules for the CoreCap pilot. Each line is a business rule that becomes a draft"
+    long = "Synthetic demo rules for the Legacy pilot. Each line is a business rule that becomes a draft"
     out = _shorten(long, 60)
     assert out.endswith("…") and len(out) <= 61 and not out.rstrip("…").endswith(("Migratio", "bus"))
     assert _shorten("short text", 60) == "short text"

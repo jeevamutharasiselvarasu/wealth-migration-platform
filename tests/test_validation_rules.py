@@ -5,7 +5,7 @@ import pytest
 
 from control_plane.services import sql_target, validation_rules as vr
 from tests.test_data_plane import FakeDB, _Conn
-from tests.test_xodus_pipelines import build
+from tests.test_dm_pipelines import build
 
 FIELDS = {"Account": ["ACCT_NUM", "CUSTODIAN_CODE", "HH_ID", "OPEN_DATE", "BALANCE", "REP_CODE"], "Household": ["HH_ID", "HH_NAME"]}
 KEYS = {"Account": "ACCT_NUM", "Household": "HH_ID"}
@@ -72,7 +72,7 @@ def test_the_static_check_accepts_a_read_only_count_and_refuses_everything_else(
     assert vr.check_sql("SELECT COUNT(*) FROM {mirror:ORION_MCL_ACCOUNT} m WHERE TRY_CONVERT(date, m.[OPEN_DATE]) IS NULL", "", [], ["ORION_MCL_ACCOUNT"])["ok"]
     assert vr.check_sql(ok, "SELECT TOP (10) CAST(c.[ACCT_NUM] AS nvarchar(400)) FROM {canon:Account} c", ["Account"], [])["ok"]
     refused = {
-        "SELECT COUNT(*) FROM [xodus_canon].[mig_Account] c": "tables are read only through",
+        "SELECT COUNT(*) FROM [dm_canon].[mig_Account] c": "tables are read only through",
         "SELECT COUNT(*) FROM {canon:Account} c; DROP TABLE x": "semicolons",
         "DELETE FROM {canon:Account}": "exactly one SELECT", "UPDATE {canon:Account} SET x = 1": "exactly one SELECT", "EXEC sp_who": "exactly one SELECT",
         "SELECT 1 UNION SELECT 2": "exactly one SELECT", "SELECT COUNT(*) INTO z FROM {canon:Account} c": "SELECT INTO",
@@ -157,8 +157,8 @@ def _approved(rule_id="VR-AAAA0001", entity="Account", sql=None, severity="BLOCK
 
 
 def _validate_block(pkg):
-    sql = pkg["files"]["sql/xodus_mig00a1a6577b.sql"]
-    return sql.split("CREATE OR ALTER PROCEDURE [xodus_ops].[usp_validate_mig00a1a6577b]")[1].split("COMMIT TRANSACTION")[0]
+    sql = pkg["files"]["sql/dm_mig00a1a6577b.sql"]
+    return sql.split("CREATE OR ALTER PROCEDURE [dm_ops].[usp_validate_mig00a1a6577b]")[1].split("COMMIT TRANSACTION")[0]
 
 
 def test_an_approved_rule_is_compiled_into_the_validation_procedure_of_its_wave():
@@ -166,14 +166,14 @@ def test_an_approved_rule_is_compiled_into_the_validation_procedure_of_its_wave(
     pkg = build(depends={"Account": ["Household"]}, rules_approved=[_approved()])
     proc = _validate_block(pkg)
     acct = proc.split("IF EXISTS (SELECT 1 FROM @scope WHERE [entity] = N'Account')")[1].split("IF EXISTS (SELECT 1 FROM @scope WHERE [entity] = N'Household')")[0]
-    assert "FROM [xodus_canon].[mig00a1a6577b_Account] c WHERE" in acct  # placeholders become the package's table names
+    assert "FROM [dm_canon].[mig00a1a6577b_Account] c WHERE" in acct  # placeholders become the package's table names
     assert "N'RULE:VR-AAAA0001'" in acct and "N'RULE'" in acct and "N'VR-AAAA0001'" in acct  # the finding says it comes from a rule
     assert "Rule passed: Account number filled." in acct and "row(s) break the rule: Account number filled." in acct
     assert "THEN N'PASS' ELSE N'FAIL' END" in acct.split("RULE:VR-AAAA0001")[0].rsplit("SET @st", 1)[1] or "N'FAIL'" in acct
     assert "INSERT INTO @k ([k]) SELECT TOP (50) CAST(c.[ACCT_NUM]" in acct  # failing keys
     assert pkg["manifest"]["rules"] == [{"id": "VR-AAAA0001", "version": 1, "name": "Account number filled", "entity": "Account", "severity": "BLOCKING"}]
     assert base["manifest"]["rules"] == [] and base["version"] != pkg["version"]  # a rule is part of the package version
-    assert pkg["files"]["pipeline/PL_XODUS_Wave.json"] == base["files"]["pipeline/PL_XODUS_Wave.json"]  # the stable pipelines do not change
+    assert pkg["files"]["pipeline/PL_DM_Wave.json"] == base["files"]["pipeline/PL_DM_Wave.json"]  # the stable pipelines do not change
 
 
 def test_a_warning_rule_reports_without_stopping_the_wave():
@@ -193,9 +193,9 @@ def test_a_rule_that_is_unsafe_or_reads_a_later_wave_stops_the_package_build():
     with pytest.raises(ValueError, match="built in a later wave"):
         build(depends=depends, rules_approved=[parent_reads_child])
     child_reads_parent = _approved(sql="SELECT COUNT(*) FROM {canon:Account} a WHERE NOT EXISTS (SELECT 1 FROM {canon:Household} h WHERE h.[HH_ID] = a.[HH_ID])", keys=False)
-    assert "[xodus_canon].[mig00a1a6577b_Household] h" in _validate_block(build(depends=depends, rules_approved=[child_reads_parent]))  # a parent in an earlier wave is fine
+    assert "[dm_canon].[mig00a1a6577b_Household] h" in _validate_block(build(depends=depends, rules_approved=[child_reads_parent]))  # a parent in an earlier wave is fine
     mirror_rule = _approved(sql="SELECT COUNT(*) FROM {mirror:ORION_MCL_ACCOUNT} m WHERE m.[CUSTODIAN] IS NULL", keys=False)
-    assert "[xodus_mirror].[mig00a1a6577b_ORION_MCL_ACCOUNT] m" in _validate_block(build(depends=depends, rules_approved=[mirror_rule]))
+    assert "[dm_mirror].[mig00a1a6577b_ORION_MCL_ACCOUNT] m" in _validate_block(build(depends=depends, rules_approved=[mirror_rule]))
 
 
 # ---- the application routes ----------------------------------------------------------------------------------------------------------------------
@@ -208,7 +208,7 @@ def _app(monkeypatch, conn_):
     monkeypatch.setitem(app_module.state_store.questionnaire_data, "migration_id", "MIG-T")
     monkeypatch.setattr(app_module, "get_db_connection", lambda: _Conn(conn_))
     monkeypatch.setattr(app_module, "_target_setup_audit", lambda *a, **k: None)
-    monkeypatch.setattr(app_module, "_xodus_package", lambda c, m: ({}, {"manifest": {"canonical": {"Account": {}, "Household": {}}, "liveTables": [{"live_table": "ORION_MCL_ACCOUNT"}],
+    monkeypatch.setattr(app_module, "_dm_package", lambda c, m: ({}, {"manifest": {"canonical": {"Account": {}, "Household": {}}, "liveTables": [{"live_table": "ORION_MCL_ACCOUNT"}],
                                                                                    "migrationSlug": "mig1"}}))
     monkeypatch.setattr(app_module, "_canonical_field_lists", lambda: FIELDS)
     return app_module
@@ -233,7 +233,7 @@ def test_save_dry_run_submit_and_approve_through_the_routes(monkeypatch):
     monkeypatch.setattr(sql_target, "run", lambda cfg, statements, *a, **k: seen.extend(statements) or [[(4,)], [("A-1",), ("A-2",)]])
     loc = asyncio.run(app_module.dry_run_validation_rule(_Req(), rule["rule_id"], 1)).headers["location"]
     assert "notice=" in loc and "4+row" in loc and "A-1" not in loc  # counts only
-    assert "[xodus_canon].[mig1_Account]" in seen[0][0] and seen[0][1] is None and len(seen) == 2  # both queries ran, expanded, with no parameters
+    assert "[dm_canon].[mig1_Account]" in seen[0][0] and seen[0][1] is None and len(seen) == 2  # both queries ran, expanded, with no parameters
     assert vr.get(conn_, rule["rule_id"], 1)["dry_run_count"] == 4
     asyncio.run(app_module.submit_validation_rule(_Req(), rule["rule_id"], 1))
     assert vr.get(conn_, rule["rule_id"], 1)["status"] == "PROPOSED"
@@ -257,7 +257,7 @@ def test_a_dry_run_that_cannot_run_is_recorded_and_blocks_submission(monkeypatch
     monkeypatch.setattr(sql_target, "get_config", lambda c: {"database_name": "x"})
 
     def down(*a, **k):
-        raise ValueError("Could not sign in to xodus")
+        raise ValueError("Could not sign in to dm")
     monkeypatch.setattr(sql_target, "run", down)
     loc = asyncio.run(app_module.dry_run_validation_rule(_Req(), rule["rule_id"], 1)).headers["location"]
     assert "error=" in loc and "Could+not+sign+in" in loc

@@ -1,6 +1,6 @@
-# XODUS Platform Knowledge — Wealth Management Firms, RIA Acquisitions, and the Account / Client / Household Entities
+# Data Migration Platform Knowledge — Wealth Management Firms, RIA Acquisitions, and the Account / Client / Household Entities
 
-Status: research draft v1 (26 Oct 2026). Platform-provided knowledge only. It must stay separate from migration demo data (CoreCap / Simplicity samples).
+Status: research draft v1 (26 Oct 2026). Platform-provided knowledge only. It must stay separate from migration demo data (Legacy / Target samples).
 Scope: Account, Client, Household. No Party entity. Source-to-canonical direction only.
 
 Confidence tags: **[S]** = stated in a fetched vendor/industry source (listed at the end). **[G]** = general industry knowledge that was not verified in this research pass and should be reviewed by the Domain SME before it drives any rule.
@@ -27,7 +27,7 @@ Confidence tags: **[S]** = stated in a fetched vendor/industry source (listed at
 
 Custodians publish daily close-of-business files covering positions, balances, transactions, pricing and security data, cost basis, and client/account profile information; firms pick which files and delivery method to use [S: Schwab daily data files]. Custodian files are the usual feed into portfolio accounting; CRM usually receives household/account data from the portfolio-accounting system [S: Orion→FSC example].
 
-**1.5 Implication for XODUS.** "Source" data from an acquired firm is almost never one clean table. It is an export from a portfolio-accounting system and/or CRM, with custodian-derived account identifiers. File profiling and entity classification must expect partial exports, mixed grain (account-level vs. client-level rows), and inconsistent identifiers.
+**1.5 Implication for Data Migration.** "Source" data from an acquired firm is almost never one clean table. It is an export from a portfolio-accounting system and/or CRM, with custodian-derived account identifiers. File profiling and entity classification must expect partial exports, mixed grain (account-level vs. client-level rows), and inconsistent identifiers.
 
 ---
 
@@ -53,7 +53,7 @@ Custodians publish daily close-of-business files covering positions, balances, t
 - Avoid keeping legacy tools "just in case"; delayed consolidation causes client confusion, internal miscommunication, and lost revenue [S].
 
 **2.6 Custodian transition (often runs alongside the data conversion).** Advisers retrieve all relevant client data (demographics and performance history) from the old custodian or provider, keep an internal copy, and port it to the new one. Some custodians restrict access by time horizon or data type, or export only in certain formats. Clients typically complete new paperwork. Pitfalls named: not bringing over all client data, unclear timelines, and a provider that cannot support the transition [S].
-*Unverified in this pass [G]:* ACAT transfer mechanics, re-papering documents, billing cut-over, cost-basis continuity, and performance-history reconciliation. These need a dedicated follow-up before XODUS encodes any reconciliation rule.
+*Unverified in this pass [G]:* ACAT transfer mechanics, re-papering documents, billing cut-over, cost-basis continuity, and performance-history reconciliation. These need a dedicated follow-up before Data Migration encodes any reconciliation rule.
 
 **2.7 Typical failure modes to design against.** Duplicate people across firms; households that differ in definition (see §3); accounts missing owners; joint accounts mapped to one owner only; identifiers that do not survive the move (system IDs vs. custodian account numbers); lost performance/cost-basis history; clients who have not consented being migrated. [G, consistent with the sourced pitfalls above]
 
@@ -67,7 +67,7 @@ Custodians publish daily close-of-business files covering positions, balances, t
 - Identity: custodian account number plus the system's own account ID. Orion's FSC integration uses its own Source System ID formats for households and persons; the source did not define a Financial Account matching key [S].
 - Registration/type decides who owns it and who can act. Reference rules [S: Series 65 study material]: individual (one owner; TOD avoids probate); joint WROS (equal owners, survivor takes all); joint TIC (set percentages, no survivorship); community property and tenancy by entirety (married couples only; divorce converts TBE to tenancy in common); custodial UGMA/UTMA (minor is beneficial owner, one custodian, one minor, taxed under the minor's SSN); discretionary (power of attorney to the adviser); guardianship; POA features (limited vs. full, durable vs. non-durable). Trust, corporate and IRA registrations were **not** covered by that source [G for those].
 - An account relates to groups: one account can be in many reporting groups but at most one rebalancing group in Tamarac; billing groups total accounts that share billing settings [S].
-- Investment data (positions, holdings, performance) belongs to the portfolio-accounting system; in FSC, holdings are read-only [S]. XODUS's POC scope covers the Account entity, not holdings.
+- Investment data (positions, holdings, performance) belongs to the portfolio-accounting system; in FSC, holdings are read-only [S]. Data Migration's POC scope covers the Account entity, not holdings.
 
 ### 3.2 Client
 **Definition varies by system — this is a key mapping risk.**
@@ -75,7 +75,7 @@ Custodians publish daily close-of-business files covering positions, balances, t
 - Salesforce FSC: individuals are modelled as Person Accounts or Contacts; membership of a group is via Account-Contact Relationships. Person Accounts cannot sit in an account hierarchy, which households work around; a person has one Primary Group, which affects roll-ups [S].
 - Addepar: clients and households are *entities* alongside accounts and trusts, with a `model_type`; ownership between entities is a separate relationship [S, partial].
 - Orion hierarchy: Firm → Representative → Household → Registration → Account → Asset → Transaction. Households contain members; **Registration** sits between household and account [S].
-**Migration implications.** "Client" may mean legal owner, relationship contact, portal user, or primary decision-maker depending on the source. XODUS's canonical Client should be defined explicitly in `canonical_contract.md`, and each source's meaning recorded in mapping notes. Dedup keys (email, tax-ID surrogate, name+DOB) are SME decisions; do not store real tax IDs in demo or knowledge files. Entities that are not people (trusts, companies) are a known gap because Party is out of scope — they should be captured as Client with a type attribute or flagged as an SME change request. [G — design implication]
+**Migration implications.** "Client" may mean legal owner, relationship contact, portal user, or primary decision-maker depending on the source. Data Migration's canonical Client should be defined explicitly in `canonical_contract.md`, and each source's meaning recorded in mapping notes. Dedup keys (email, tax-ID surrogate, name+DOB) are SME decisions; do not store real tax IDs in demo or knowledge files. Entities that are not people (trusts, companies) are a known gap because Party is out of scope — they should be captured as Client with a type attribute or flagged as an SME change request. [G — design implication]
 
 ### 3.3 Household
 **Definition.** A collection of relationships that share a common goal; it combines accounts, groups, clients, and client portals; it controls what clients see in the portal; the address can be maintained at household level and synced down; it can be tied to service teams and planning integrations [S: Tamarac]. In FSC a Household is an Account record type giving a collective view of related people and businesses [S].
@@ -104,7 +104,7 @@ Whether Household→Account is direct or derived from owners is a canonical-mode
 3. Joint and multi-owner accounts must keep all owners and ownership percentage where the registration is TIC; a single-owner flattening is a reviewable mapping warning. [G + S]
 4. Clients without accounts (e.g., third-party contacts) are valid in Tamarac; the target model must say whether they migrate. [S]
 5. Consent status gates which clients and accounts can be treated as migrated, when the deal needs negative or affirmative consent. [S + G]
-6. Clean before moving; pilot a slice first; migrate lower-risk data before high-priority client data. This matches XODUS's human-review and wave-evaluation flow, but wave assignment is out of POC scope. [S]
+6. Clean before moving; pilot a slice first; migrate lower-risk data before high-priority client data. This matches Data Migration's human-review and wave-evaluation flow, but wave assignment is out of POC scope. [S]
 7. Reconciliation checks the Validator can run deterministically: counts of clients, households and accounts by source vs. target; accounts with no owner; clients with no household; households with no accounts; duplicate identifiers. [G]
 8. Billing, performance history, cost basis, holdings, and consent are real acquisition concerns but outside the three-entity POC; record them as known out-of-scope so the demo narrative is honest.
 
@@ -114,7 +114,7 @@ Whether Household→Account is direct or derived from owners is a canonical-mode
 
 - Not verified: ACAT/re-papering mechanics, billing cut-over, cost-basis and performance-history continuity, Regulation S-P/privacy handling (the buyer's-guide source did not address it), Orion Registration object details, Addepar ownership-graph details, FSC Financial Account roles, trust/corporate/IRA registration rules.
 - Several sources are vendor marketing; the Series 65 study page is educational material, not a regulation. Legal points (Section 205, Rule 204-2, Rule 1017) should be reviewed by compliance counsel before being cited externally.
-- Suggested next research step: confirm the CoreCap-style export shapes the demo should imitate (client list, household roll-up, account list with registration and owners).
+- Suggested next research step: confirm the Legacy-style export shapes the demo should imitate (client list, household roll-up, account list with registration and owners).
 
 ## Sources
 - Tamarac, Introduction to Accounts, Groups, Households and Clients: https://help.tamaracinc.com/help/content/tamarac_reporting/accounts-groups-households/introduction_to_accounts_groups_households_and_clients.htm

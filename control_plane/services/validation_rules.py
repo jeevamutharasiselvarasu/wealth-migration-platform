@@ -258,7 +258,7 @@ def check_sql(sql: str, keys_sql: str = "", canon_entities: Iterable[str] = (), 
 def expand(sql: str, slug: str) -> str:
     """Placeholders to the package's table names (already validated)."""
     def name(m):
-        return f"[xodus_canon].[{slug}_{m.group(2)}]" if m.group(1) == "canon" else f"[xodus_mirror].[{slug}_{m.group(2)}]"
+        return f"[dm_canon].[{slug}_{m.group(2)}]" if m.group(1) == "canon" else f"[dm_mirror].[{slug}_{m.group(2)}]"
     return PLACEHOLDER.sub(name, sql)
 
 

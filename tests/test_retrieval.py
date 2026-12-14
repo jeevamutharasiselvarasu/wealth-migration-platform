@@ -33,16 +33,16 @@ def test_the_hashing_embedder_is_stable_unit_length_and_reads_column_names_as_wo
 
 
 def test_the_embedder_is_chosen_from_the_environment_and_never_downloads_by_itself(monkeypatch):
-    monkeypatch.delenv("XODUS_EMBEDDER", raising=False)
-    monkeypatch.delenv("XODUS_EMBEDDING_MODEL", raising=False)
+    monkeypatch.delenv("DM_EMBEDDER", raising=False)
+    monkeypatch.delenv("DM_EMBEDDING_MODEL", raising=False)
     assert embeddings.get_embedder(refresh=True).name == "hashing-v1-384"
-    monkeypatch.setenv("XODUS_EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")  # auto: a named model that cannot be loaded falls back to hashing
+    monkeypatch.setenv("DM_EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5")  # auto: a named model that cannot be loaded falls back to hashing
     monkeypatch.setattr(embeddings, "FastEmbedder", lambda model: (_ for _ in ()).throw(embeddings.EmbedderUnavailable("no fastembed")))
     assert embeddings.get_embedder(refresh=True).name == "hashing-v1-384"
-    monkeypatch.setenv("XODUS_EMBEDDER", "fastembed")  # asked for explicitly: the failure is shown, not hidden
+    monkeypatch.setenv("DM_EMBEDDER", "fastembed")  # asked for explicitly: the failure is shown, not hidden
     with pytest.raises(embeddings.EmbedderUnavailable):
         embeddings.get_embedder(refresh=True)
-    monkeypatch.setenv("XODUS_EMBEDDER", "hashing")
+    monkeypatch.setenv("DM_EMBEDDER", "hashing")
     assert embeddings.get_embedder(refresh=True).name == "hashing-v1-384"
     embeddings._cached = None
 
@@ -224,12 +224,12 @@ def test_purging_a_migration_deletes_its_search_data_and_leaves_everyone_elses(c
 
 
 def test_each_embedder_has_its_own_evidence_threshold_which_the_environment_can_override(monkeypatch):
-    monkeypatch.delenv("XODUS_EVIDENCE_MIN_SCORE", raising=False)
+    monkeypatch.delenv("DM_EVIDENCE_MIN_SCORE", raising=False)
     assert embeddings.evidence_min_score(embeddings.HashingEmbedder()) == 0.2
     assert embeddings.evidence_min_score(Rotated()) == 0.2  # an embedder that names no threshold gets the default
     monkeypatch.setattr(embeddings.FastEmbedder, "evidence_min_score", 0.55, raising=False)
     assert embeddings.FastEmbedder.evidence_min_score > embeddings.HashingEmbedder.evidence_min_score  # semantic models score unrelated text higher
-    monkeypatch.setenv("XODUS_EVIDENCE_MIN_SCORE", "0.35")
+    monkeypatch.setenv("DM_EVIDENCE_MIN_SCORE", "0.35")
     assert embeddings.evidence_min_score(embeddings.HashingEmbedder()) == 0.35
-    monkeypatch.setenv("XODUS_EVIDENCE_MIN_SCORE", "not a number")
+    monkeypatch.setenv("DM_EVIDENCE_MIN_SCORE", "not a number")
     assert embeddings.evidence_min_score(embeddings.HashingEmbedder()) == 0.2

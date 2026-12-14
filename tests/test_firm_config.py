@@ -23,8 +23,8 @@ def _write_variant(tmp_path, mutate):
 
 def test_seed_firm_config_is_p0_source_to_canonical_only():
     config = load_firm_config(SEED)
-    assert config.firm_id == "SIMPLICITY"
-    assert config.target_system.name == "Simplicity"
+    assert config.firm_id == "TARGET"
+    assert config.target_system.name == "Target"
     assert config.scope_direction == "source_to_canonical"
     assert sorted(config.entities) == ["Account", "AccountAllocation", "AccountGainLoss", "AccountPerformance", "AccountRole", "AccountSleeve", "Advisor", "Client", "Household", "Model", "ModelWeight", "Strategy"]
 
@@ -89,7 +89,7 @@ def _setup_client(tmp_path, monkeypatch, name):
     return app_module, session_id, state
 
 
-def _post_setup(app_module, session_id, canonical_version="Simplicity-MCL-v1"):
+def _post_setup(app_module, session_id, canonical_version="Target-MCL-v1"):
     import httpx
 
     async def run():
@@ -99,8 +99,8 @@ def _post_setup(app_module, session_id, canonical_version="Simplicity-MCL-v1"):
             return await client.post(
                 "/api/migration/setup",
                 content=urlencode([
-                    ("migration_name", "CoreCap to Simplicity"), ("source_firm", "CoreCap"),
-                    ("target_system", "Simplicity"), ("canonical_version", canonical_version),
+                    ("migration_name", "Legacy to Target"), ("source_firm", "Legacy"),
+                    ("target_system", "Target"), ("canonical_version", canonical_version),
                     ("source_acquisition", "SAMPLE_FILES"), ("entities", "Account"),
                 ]),
                 headers={"Content-Type": "application/x-www-form-urlencoded"},
@@ -117,7 +117,7 @@ def test_migration_setup_is_stamped_with_firm_config_version_and_survives_restar
     assert response.status_code == 303
     expected = load_firm_config().version_id
     assert state.questionnaire_data["migration_setup"]["firm_config_version"] == expected
-    assert state.questionnaire_data["migration_setup"]["firm_id"] == "SIMPLICITY"
+    assert state.questionnaire_data["migration_setup"]["firm_id"] == "TARGET"
     restarted = WorkspaceStateStore()
     assert restarted.questionnaire_data["migration_setup"]["firm_config_version"] == expected
 
@@ -139,7 +139,7 @@ def test_setup_takes_the_contract_reference_from_platform_setup_not_the_form(tmp
 
 def test_setup_requires_a_valid_firm_config(tmp_path, monkeypatch):
     app_module, session_id, state = _setup_client(tmp_path, monkeypatch, "missing")
-    monkeypatch.setenv("XODUS_FIRM_CONFIG", str(tmp_path / "absent.yaml"))
+    monkeypatch.setenv("DM_FIRM_CONFIG", str(tmp_path / "absent.yaml"))
     response = _post_setup(app_module, session_id)
     assert response.status_code == 409
     assert "migration_setup" not in state.questionnaire_data
@@ -160,7 +160,7 @@ def test_mapper_required_fields_come_from_firm_config():
 def test_mapper_knows_no_required_fields_when_firm_config_is_unavailable(tmp_path, monkeypatch):
     from agents.discovery.schema_mapper_agent import SchemaMapperAgent
 
-    monkeypatch.setenv("XODUS_FIRM_CONFIG", str(tmp_path / "absent.yaml"))
+    monkeypatch.setenv("DM_FIRM_CONFIG", str(tmp_path / "absent.yaml"))
     assert SchemaMapperAgent.required_fields("Household") == []  # no built-in list: the firm configuration is the only source
     assert SchemaMapperAgent.required_fields("Sleeve") == []
 
@@ -214,8 +214,8 @@ def test_dashboard_lists_required_fields_from_firm_config(tmp_path, monkeypatch)
             await client.post(
                 "/api/migration/setup",
                 content=urlencode([
-                    ("migration_name", "CoreCap to Simplicity"), ("source_firm", "CoreCap"),
-                    ("target_system", "Simplicity"), ("canonical_version", "Simplicity-MCL-v1"),
+                    ("migration_name", "Legacy to Target"), ("source_firm", "Legacy"),
+                    ("target_system", "Target"), ("canonical_version", "Target-MCL-v1"),
                     ("source_acquisition", "SAMPLE_FILES"), ("entities", "Account"), ("entities", "Client"),
                 ]),
                 headers={"Content-Type": "application/x-www-form-urlencoded"}, follow_redirects=False)
@@ -545,7 +545,7 @@ def test_demo_load_is_stamped_with_firm_config_version_and_survives_restart(tmp_
     assert _post_demo_load(app_module, session_id).status_code == 303
     expected = load_firm_config().version_id
     setup = state.questionnaire_data["migration_setup"]
-    assert setup["firm_config_version"] == expected and setup["firm_id"] == "SIMPLICITY"
+    assert setup["firm_config_version"] == expected and setup["firm_id"] == "TARGET"
     migration_id = state.questionnaire_data["migration_id"]
     context = [e for e in read_events(migration_id, limit=5000) if e["event_type"] == "MIGRATION_CONTEXT_UPDATED"]
     assert context and context[-1]["payload"]["migration_setup"]["firm_config_version"] == expected
@@ -555,7 +555,7 @@ def test_demo_load_is_stamped_with_firm_config_version_and_survives_restart(tmp_
 
 def test_demo_load_requires_a_valid_firm_config(tmp_path, monkeypatch):
     app_module, session_id, state = _setup_client(tmp_path, monkeypatch, "demo-missing")
-    monkeypatch.setenv("XODUS_FIRM_CONFIG", str(tmp_path / "absent.yaml"))
+    monkeypatch.setenv("DM_FIRM_CONFIG", str(tmp_path / "absent.yaml"))
     assert _post_demo_load(app_module, session_id).status_code == 409
     assert "migration_setup" not in state.questionnaire_data
 

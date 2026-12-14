@@ -4,7 +4,7 @@ The package is a versioned package.yaml generated only from APPROVED configurati
 approved source-to-canonical and canonical-to-target mappings, approved governed rules and active validation
 scenarios. It is validated against the pydantic model below (``json_schema()`` exports it) before it is stored.
 Replace the model with the agreed template when the technical owner supplies it; the generator is the only
-place that maps XODUS state to the package.
+place that maps Data Migration state to the package.
 """
 import hashlib
 import json

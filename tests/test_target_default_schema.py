@@ -16,7 +16,7 @@ def conn():
 
 def _model(conn, key, status, confirmed):
     conn.execute("INSERT INTO target_system_models (config_key, target_name, connector_type, endpoint, status, configured_by, configured_utc, confirmed_utc) "
-                 "VALUES (?, 'Simplicity', 'AZURE_SQL', 'e', ?, 'Ada', '2026-11-01T00:00:00', ?)", (key, status, confirmed))
+                 "VALUES (?, 'Target', 'AZURE_SQL', 'e', ?, 'Ada', '2026-11-01T00:00:00', ?)", (key, status, confirmed))
 
 
 def test_the_latest_confirmed_schema_is_the_default_and_only_a_confirmed_one(conn):

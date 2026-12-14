@@ -1,7 +1,7 @@
 """Code-set mapping: source values -> canonical codes (per migration, approved by the analyst on Business Rules) and canonical codes ->
 target values (per target system, set by the Platform Admin on Target setup and reused by every migration into that target).
 
-Both are data, not logic: the package writes them into xodus_ref tables that the generated procedures read, so a new source value is a
+Both are data, not logic: the package writes them into dm_ref tables that the generated procedures read, so a new source value is a
 reviewed data change. Values are compared normalised (canonical_model.normalise); only distinct values are kept, never whole rows.
 """
 import sqlite3

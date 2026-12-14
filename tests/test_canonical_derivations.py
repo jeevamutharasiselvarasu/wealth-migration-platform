@@ -75,7 +75,7 @@ def test_package_records_derivations_and_their_rules(tmp_path):
                   "rule_expression": "RULE:CUSTODIAN_CODE_MAP@1", "decided_by": "Ann"}
     rule = {"status": "APPROVED", "rule_type": "VALUE_MAP", "params": {"map": {"SCHWAB": "SCHWAB"}, "case_insensitive": True, "strict": True},
             "description": "d", "reviewed_by": "Ann"}
-    base = dict(migration_id="M", source_system="CoreCap", target_system="Simplicity", firm={"firm_id": "F", "config_version": "1", "canonical_contract_ref": "c"},
+    base = dict(migration_id="M", source_system="Legacy", target_system="Target", firm={"firm_id": "F", "config_version": "1", "canonical_contract_ref": "c"},
                 target={"name": "S", "model_version": "v", "confirmed_by": "x", "confirmed_utc": "u"}, source_files=[], spec=spec, scenarios=[],
                 source_mappings=[{"entity": "Account", "source_field": "ACCT", "canonical_field": "ACCT_NUM", "transformation": "DIRECT_COPY"}],
                 environment={"simulated": True, "banner": "b", "factoryName": "f"})

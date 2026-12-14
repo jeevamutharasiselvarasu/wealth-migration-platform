@@ -1,5 +1,5 @@
 {
-  "note": "Synthetic CoreCap-like data with deliberately unfamiliar column names. truth maps source column -> canonical field.",
+  "note": "Synthetic Legacy-like data with deliberately unfamiliar column names. truth maps source column -> canonical field.",
   "cases": [
     {"entity": "Account",
      "rows": [

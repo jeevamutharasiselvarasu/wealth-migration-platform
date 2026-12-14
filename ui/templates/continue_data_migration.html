@@ -3,31 +3,31 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Continue to Data Migration · XODUS-AMP</title>
-    <script>try{var t=localStorage.getItem("xodus.theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+    <title>Continue to Data Migration · Data Migration Workbench</title>
+    <script>try{var t=localStorage.getItem("dm.theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/suite.css?v={{ asset_v('suite.css') }}">
     <link rel="stylesheet" href="/static/dm.css?v={{ asset_v('dm.css') }}">
-    <link rel="stylesheet" href="/static/xodus.css?v={{ asset_v('xodus.css') }}">
+    <link rel="stylesheet" href="/static/platform.css?v={{ asset_v('platform.css') }}">
     <link rel="stylesheet" href="/static/assistant.css?v={{ asset_v('assistant.css') }}">
 </head>
 <body>
 {% set suite_cur = "dm" %}{% include "_suite_top.html" %}
 <div class="login">
   <aside class="l-aside">
-    <div class="lock" style="color:#fff"><span class="mk">XA</span><span><strong>XODUS·AMP</strong><span>Agentic Migration Platform</span></span></div>
+    <div class="lock" style="color:#fff"><span class="mk">XA</span><span><strong>Data Migration·AMP</strong><span>Agentic Migration Platform</span></span></div>
     <div>
-      <span class="l-tag"><i></i> Deployed for Simplicity Group</span>
+      <span class="l-tag"><i></i> Deployed for Target Group</span>
       <h1>Move the advisory book <b>without losing the detail</b>.</h1>
       <p>A governed Landing, Staged and Transformed migration pipeline with an agent at every stage and a human review gate before anything is promoted.</p>
       <div class="l-flow">
-        <div class="l-row"><b>◉</b><span><strong>Load and inspect</strong><span>CoreCap, Schwab, Amplify, Black Diamond</span></span><span>→</span></div>
+        <div class="l-row"><b>◉</b><span><strong>Load and inspect</strong><span>Legacy, Schwab, Amplify, Black Diamond</span></span><span>→</span></div>
         <div class="l-row"><b>✦</b><span><strong>Discover and author rules</strong><span>Entity profiling, gap analysis, business rules</span></span><span>→</span></div>
         <div class="l-row"><b>◇</b><span><strong>Map and execute</strong><span>Schema mapping into Orion via Data Factory</span></span><span>→</span></div>
         <div class="l-row"><b>✓</b><span><strong>Reconcile and sign off</strong><span>Independent financial reconciliation</span></span><span>→</span></div>
       </div>
     </div>
-    <div class="l-foot"><span>migrate.simplicitygroup.com</span><span>Powered by LatentView Analytics</span></div>
+    <div class="l-foot"><span>migrate.targetgroup.com</span><span>Powered by LatentView Analytics</span></div>
   </aside>
   <main class="l-main">
     <div class="l-card">
@@ -43,7 +43,7 @@
   </main>
 </div>
 <script>
-(function(){var b=document.getElementById("themeBtn");if(b)b.addEventListener("click",function(){var n=document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark";document.documentElement.setAttribute("data-theme",n);try{localStorage.setItem("xodus.theme",n)}catch(e){}})})();
+(function(){var b=document.getElementById("themeBtn");if(b)b.addEventListener("click",function(){var n=document.documentElement.getAttribute("data-theme")==="dark"?"light":"dark";document.documentElement.setAttribute("data-theme",n);try{localStorage.setItem("dm.theme",n)}catch(e){}})})();
 </script>
 <script src="/static/assistant.js"></script>
 </body>

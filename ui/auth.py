@@ -17,9 +17,9 @@ class SessionManager:
 
     Demo accounts (email, name, roles) are data-driven from config/auth/demo_users.json.
     Password hashes are never committed: they come from the git-ignored file
-    config/auth/demo_passwords.local.json or the XODUS_DEMO_PASSWORD_HASHES environment
+    config/auth/demo_passwords.local.json or the DM_DEMO_PASSWORD_HASHES environment
     variable (JSON map of email to SHA-256 hex). Accounts without a hash cannot sign in. Disable demo
-    authentication outside local/demo environments with XODUS_DEMO_MODE=false.
+    authentication outside local/demo environments with DM_DEMO_MODE=false.
     Production deployments should replace this provider with the organisation's
     approved identity provider.
     """
@@ -29,7 +29,7 @@ class SessionManager:
     def __init__(self):
         self.active_sessions: Dict[str, Dict[str, str]] = {}
         self.last_error = "Invalid credentials provided"
-        self.demo_mode = os.getenv("XODUS_DEMO_MODE", "true").strip().lower() in {"1", "true", "yes", "on"}
+        self.demo_mode = os.getenv("DM_DEMO_MODE", "true").strip().lower() in {"1", "true", "yes", "on"}
         self.authorized_users = {}
         if self.demo_mode:
             demo_dir = self.DEMO_DIR
@@ -61,7 +61,7 @@ class SessionManager:
     @staticmethod
     def _load_local_password_hashes(local_file: Path) -> Dict[str, str]:
         """Read email -> SHA-256 hex from the environment or the git-ignored local file."""
-        raw = os.getenv("XODUS_DEMO_PASSWORD_HASHES", "").strip()
+        raw = os.getenv("DM_DEMO_PASSWORD_HASHES", "").strip()
         try:
             data = json.loads(raw) if raw else (json.loads(local_file.read_text(encoding="utf-8")) if local_file.exists() else {})
         except (OSError, ValueError):

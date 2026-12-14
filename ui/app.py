@@ -29,7 +29,7 @@ from control_plane import file_store
 from control_plane.services import sql_package, gap_recommender, user_registry, adf_simulator, artifact_store, execution_simulator, package_contract, cross_file, adf_package, azure_simulated, activity_feed, canonical_overlay, migration_validation, validation_scenarios, rule_inference, rule_suggestions, drift_detection, signoff_evidence, target_connector, target_inference, target_mapping, transformation_rules, migration_registry, confluence_source, azure_connection, blob_source, git_connection, ai_connection, data_flow, adf_environment, validation_signoff, platform_knowledge
 from control_plane.services import sql_target, adf_linked_services
 from control_plane.services import canonical_derivations, run_monitor, target_validation
-from control_plane.services import xodus_pipelines, live_target, deployment_check, adf_runs, git_pull_requests, promotion_gate, live_validation
+from control_plane.services import dm_pipelines, live_target, deployment_check, adf_runs, git_pull_requests, promotion_gate, live_validation
 from control_plane.services import canonical_model, code_mappings, target_adapter, entity_resolution
 from control_plane.services.value_evidence import EVIDENCE_REVIEW_THRESHOLD
 from data_plane.storage_manager import HybridStorageManager
@@ -268,7 +268,7 @@ def workflow_progress() -> dict:
                 _tv["checks"], validation_scenarios.list_exceptions(conn, migration_id, _tv["run_id"]))  # stage 09 is done when the real run's log shows the pipeline succeeded
         _git, _pkg = git_connection.get_config(conn), artifact_store.latest(conn, migration_id, "ADF_PACKAGE")
         published = bool(_git and _pkg and _git.get("last_artifact_id") == _pkg["artifact_id"])  # the latest package is the one that was published
-        _xart, _xpkg = _xodus_package(conn, migration_id)
+        _xart, _xpkg = _dm_package(conn, migration_id)
         if _xpkg:  # stable-pipeline package: 07 = package built; 08 = pull request merged and deployment check passed for this version;
             # 10 = the batch was validated, signed off, promoted and validated in the live tables
             _v = _xpkg["manifest"]["version"]
@@ -279,8 +279,8 @@ def workflow_progress() -> dict:
             if _adf_now and _adf_now["stale_reasons"]:
                 sql_ready = False  # the approved mappings or rules changed since the package was built: build it again
             published = bool(_merged_pr(conn, migration_id, _v)) and bool(_dc and _dc.get("version") == _v and _dc.get("status") == "PASS")
-            _promo = adf_runs.latest(conn, migration_id, "PL_XODUS_Promote")
-            data_plane = {"xodus": True, "promoted": bool(_promo and _promo["status"] == "SUCCEEDED"),
+            _promo = adf_runs.latest(conn, migration_id, "PL_DM_Promote")
+            data_plane = {"dm": True, "promoted": bool(_promo and _promo["status"] == "SUCCEEDED"),
                           "live_validation": (live_validation_status(conn, migration_id) or {}).get("status", "")}
         proposals_pending = conn.execute(
             "SELECT COUNT(*) FROM mapping_suggestions WHERE migration_id = ? AND status = 'PENDING'", (migration_id,)).fetchone()[0]
@@ -379,7 +379,7 @@ def build_stage_view(p: dict, rules_approved: int, rules_draft: int, target_appr
         ("08", "Publish artifacts", published),
         ("09", "ADF Execution", runs_n > 0),
         ("10", "Target validation", runs_n > 0 and p.get("target_validation_status") == "PASS"
-         and (not p.get("data_plane", {}).get("xodus") or (p["data_plane"]["promoted"] and p["data_plane"]["live_validation"] == "PASS"))),
+         and (not p.get("data_plane", {}).get("dm") or (p["data_plane"]["promoted"] and p["data_plane"]["live_validation"] == "PASS"))),
     ]
     # A stage whose own check ran and failed is shown red ("failed"), not just "needs attention".
     failed_stages = {"05": p.get("validation_status") == "FAIL", "09": p.get("run_status") == "FAILED", "10": p.get("target_validation_status") == "FAIL"}
@@ -561,7 +561,7 @@ async def process_login(email: str = Form(...), password: str = Form(...)):
         return RedirectResponse(url="/login?error=" + quote_plus(session_mgr.last_error), status_code=status.HTTP_303_SEE_OTHER)
     response = RedirectResponse(url="/suite", status_code=status.HTTP_303_SEE_OTHER)
     response.set_cookie(key="session_id", value=session_id, httponly=True, samesite="lax",
-                        secure=os.getenv("XODUS_SECURE_COOKIES", "") == "1")  # HTTPS only when hosted behind Azure's HTTPS ingress
+                        secure=os.getenv("DM_SECURE_COOKIES", "") == "1")  # HTTPS only when hosted behind Azure's HTTPS ingress
     return response
 
 
@@ -717,7 +717,7 @@ def _space_page(request: Request, filename: str, live_note: str = "", patches=()
     for old, new in patches:
         html = html.replace(old, new, 1)
     role = _TEMPLATE_ROLE.get(user.get("role"), "IL")
-    html = html.replace("<head>", f'<head><script>try{{localStorage.setItem("xodus.role","{role}")}}catch(e){{}}</script>', 1)
+    html = html.replace("<head>", f'<head><script>try{{localStorage.setItem("dm.role","{role}")}}catch(e){{}}</script>', 1)
     sess = session_mgr.get_session(request) or {}
     allowed = session_mgr.assigned_roles(sess.get("email", "")) or {user.get("role")}
     options = [r for r in session_mgr.ALL_ROLES if r in allowed]
@@ -770,9 +770,9 @@ async def migrations_page(request: Request, notice: str = ""):
 async def migration_workspaces_page(request: Request, view: str = "workspaces"):
     """Template views the live pipeline does not have yet (workspaces list, command center, validation rules, team). Sample data."""
     view = view if view in {"workspaces", "command", "validation", "team"} else "workspaces"
-    ws = "null" if view == "workspaces" else "'ws-corecap'"
-    note = _preview_note("These workspace views show the template's sample data. The live CoreCap pipeline is in the Data Migration rail.", "/", "Open the live overview &rarr;")
-    return _space_page(request, "data-migration.html", note, patches=(("function session(){try{return JSON.parse(XS.get('xodus.dm.session',true)||'null')}catch(e){return null}}",
+    ws = "null" if view == "workspaces" else "'ws-legacy'"
+    note = _preview_note("These workspace views show the template's sample data. The live Legacy pipeline is in the Data Migration rail.", "/", "Open the live overview &rarr;")
+    return _space_page(request, "data-migration.html", note, patches=(("function session(){try{return JSON.parse(XS.get('dm.dm.session',true)||'null')}catch(e){return null}}",
                                                                        "function session(){return {id: SEEDED[XS.role()] || 'avery.chen', method: 'sso'}}"),  # already signed in to the suite: skip the template's own continue screen
                                                                       ("var V={view:'workspaces',stage:'M3',level:'migration',sec:'profile',ws:null,",
                                                                       f"var V={{view:'{view}',stage:'M3',level:'migration',sec:'profile',ws:{ws},"),))
@@ -1150,16 +1150,16 @@ async def download_create_scripts(request: Request):
         raise HTTPException(status_code=404, detail="Generate the ADF package first (07 Transformation SQL).")
     with zipfile.ZipFile(io.BytesIO(rec["data"])) as z:
         parts = [z.read(n).decode("utf-8") for n in ("sql/01_target_tables.sql", "sql/00_staging_tables.sql") if n in z.namelist()]
-    text = (f"-- XODUS create scripts for {migration_id} (package {art['artifact_id']} v{art['artifact_version']}).\n"
+    text = (f"-- Data Migration create scripts for {migration_id} (package {art['artifact_id']} v{art['artifact_version']}).\n"
             "-- Run once, in this order, against the target database. They only create what is missing; nothing is dropped or altered.\n"
             "-- GO separates batches (SSMS / Azure Data Studio); in the Azure portal query editor run each batch on its own.\n\n" + "\n".join(parts))
-    return Response(content=text, media_type="application/sql", headers={"Content-Disposition": f'attachment; filename="xodus_create_{migration_id}.sql"'})
+    return Response(content=text, media_type="application/sql", headers={"Content-Disposition": f'attachment; filename="dm_create_{migration_id}.sql"'})
 
 
 @app.post("/api/git/publish")
 async def publish_adf_to_git(request: Request):
     """Add the latest stored ADF package to the linked GitHub repository as one commit. The factory owner links the repository in Data Factory.
-    With replace=1 the same commit removes the files earlier XODUS packages left (never linked services)."""
+    With replace=1 the same commit removes the files earlier Data Migration packages left (never linked services)."""
     user = get_current_user(request)
     _form = await request.form()
     replace = str(_form.get("replace", "")) == "1"
@@ -1182,7 +1182,7 @@ async def publish_adf_to_git(request: Request):
             if "sql/02_run_log.sql" in files and not log_check["checked"]:
                 note += " (run-log table not verified: " + log_check["detail"].rstrip(".") + ")"
             result = git_connection.publish(conn, user["name"], migration_id, files,
-                                            f"XODUS ADF package {art['artifact_id']} v{art['artifact_version']} for {migration_id}{note}, published by {user['name']}",
+                                            f"Data Migration ADF package {art['artifact_id']} v{art['artifact_version']} for {migration_id}{note}, published by {user['name']}",
                                             artifact_id=art["artifact_id"], replace=replace, prune_linked=prune_linked)
         except (ValueError, zipfile.BadZipFile) as exc:
             return _publish_back("error", str(exc))
@@ -1268,7 +1268,7 @@ async def setup_hub(request: Request):
     return render_template_with_context(request, "setup_hub.html", {
         "page_title": "Platform setup" if user["role"] in PLATFORM_ROLES else "Setup", "user_name": user["name"], "user_role": user["role"],
         "sql_status": str(sq.get("status") or "not set up").lower(), "sql_db": sq.get("database_name", ""), "azure_status": "connected" if az.get("status") == "CONNECTED" else ("saved" if az.get("factory_name") else "not set up"),
-        # XODUS does not sign in to Data Factory; a failed sign-in test is not a setup failure
+        # Data Migration does not sign in to Data Factory; a failed sign-in test is not a setup failure
         "azure_factory": az.get("factory_name", ""),
         "git_status": str(gt.get("status") or "not set up").lower(), "git_repo": gt.get("repository", ""), "git_branch": gt.get("branch", ""),
         "configured": bool(setup), "setup_entities": setup.get("entities") or [],
@@ -2058,18 +2058,18 @@ async def run_target_validation(request: Request):
     migration_id = str(state_store.questionnaire_data.get("migration_id", "MIG-UNCONFIGURED"))
     conn = get_db_connection()
     try:
-        _art, xpkg = _xodus_package(conn, migration_id)
+        _art, xpkg = _dm_package(conn, migration_id)
         conn.commit()
     finally:
         conn.close()
     # Stable-pipeline package: the checks run on this batch's canonical and mirror tables, before anything reaches the live tables.
-    entities = _xodus_validation_entities(migration_id, xpkg["manifest"]) if xpkg else _target_validation_entities(migration_id)
+    entities = _dm_validation_entities(migration_id, xpkg["manifest"]) if xpkg else _target_validation_entities(migration_id)
     if not entities:
         return _tv_redirect("error", "Approve target mappings and confirm the target system first.")
     conn = get_db_connection()
     try:
         try:
-            result = (target_validation.run(conn, migration_id, user["name"], entities, staging_schema="xodus_canon", schema="xodus_mirror") if xpkg
+            result = (target_validation.run(conn, migration_id, user["name"], entities, staging_schema="dm_canon", schema="dm_mirror") if xpkg
                       else target_validation.run(conn, migration_id, user["name"], entities))
         except ValueError as exc:
             return _tv_redirect("error", str(exc))
@@ -2097,8 +2097,8 @@ async def sign_off_target_validation(request: Request, run_id: str = Form(...), 
         except ValueError as exc:
             return _tv_redirect("error", str(exc))
         conn.commit()
-        _art, xpkg = _xodus_package(conn, migration_id)
-        run = adf_runs.latest(conn, migration_id, "PL_XODUS_Run") if xpkg else None
+        _art, xpkg = _dm_package(conn, migration_id)
+        run = adf_runs.latest(conn, migration_id, "PL_DM_Run") if xpkg else None
     finally:
         conn.close()
     _target_setup_audit("TARGET_VALIDATION_SIGNED_OFF", user, {"signoff_id": res["signoff_id"], "run_id": res["run_id"]})
@@ -2199,7 +2199,7 @@ async def save_validation_rule(request: Request, entity: str = Form(...), layer:
     conn = get_db_connection()
     try:
         try:
-            _art, pkg = _xodus_package(conn, migration_id)
+            _art, pkg = _dm_package(conn, migration_id)
             fields, keys, canon, live = _rule_context(pkg["manifest"] if pkg else None)
             rule = validation_rules.create(conn, migration_id, user["name"], entity=entity, layer=layer, name=name, severity=severity, english=english, sql=sql,
                                            keys_sql=keys_sql, fields=fields, keys=keys, canon_entities=canon, mirror_tables=live, rule_id=rule_id or None)
@@ -2337,7 +2337,7 @@ async def propose_wave_exception(request: Request, check_ref: str = Form(...), r
 
 @app.post("/api/wave-validation/exceptions/{exception_id}/decision")
 async def decide_wave_exception(request: Request, exception_id: str, decision: str = Form(...), comments: str = Form(""), return_to: str = Form("/execution")):
-    """Decide a wave exception. Approval writes the waiver (xodus_wave_waiver) the validation procedure reads; the run is then restarted from the wave."""
+    """Decide a wave exception. Approval writes the waiver (dm_wave_waiver) the validation procedure reads; the run is then restarted from the wave."""
     user = get_current_user(request)
     if user["role"] not in APPROVAL_ROLES:
         return _wave_redirect("error", "A Migration Analyst decides exceptions.", return_to)
@@ -2387,7 +2387,7 @@ def _wave_exceptions(migration_id: str, dp: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _stage_data_plane(migration_id: str, view: str) -> Dict[str, Any]:
-    """Data-plane state for stages 09 and 10; the gate is read from the XODUS database only on stage 10 and never breaks the page."""
+    """Data-plane state for stages 09 and 10; the gate is read from the Data Migration database only on stage 10 and never breaks the page."""
     try:
         dp = _data_plane_state(migration_id, refresh_runs=True)
     except Exception as exc:  # shown, never raised: the page still works without Azure
@@ -2920,7 +2920,7 @@ def _adf_status(conn, migration_id: str):
     spec = target_connector.spec(conn)
     approved = [m for m in target_mapping.list_mappings(conn, migration_id, spec) if m["status"] == "APPROVED"]
     reasons = artifact_store.staleness(stored[0], artifact_store.build_provenance(conn, migration_id, spec, approved))
-    _, xpkg = _xodus_package(conn, migration_id)
+    _, xpkg = _dm_package(conn, migration_id)
     if xpkg:
         reasons += _code_map_stale(conn, migration_id, xpkg["manifest"])
     return {"latest": stored[0], "stale_reasons": reasons}
@@ -3226,7 +3226,7 @@ async def get_adls_status():
     """Returns Azure Data Lake Storage Gen2 connection status."""
     return {
         "status": "CONNECTED" if state_store.adls_connected else "DISCONNECTED",
-        "account_name": os.getenv("AZURE_STORAGE_ACCOUNT", "stgcorecapdata"),
+        "account_name": os.getenv("AZURE_STORAGE_ACCOUNT", "stglegacydata"),
         "container": state_store.adls_container,
         "hybrid_mode": "ACTIVE"
     }
@@ -3423,7 +3423,7 @@ def _transformation_sql_context(user: Dict[str, str], notice: str = "", error: s
     tsql, tsql_error = _transformation_sql(migration_id, spec, mappings, user["name"]) if can_preview else (None, "")
     conn = get_db_connection()
     try:
-        _xart, xpkg = _xodus_package(conn, migration_id)
+        _xart, xpkg = _dm_package(conn, migration_id)
         conn.commit()
     finally:
         conn.close()
@@ -3445,10 +3445,10 @@ def _package_procedures(pkg: Dict[str, Any]) -> List[Dict[str, str]]:
     for path, text in sorted(pkg["files"].items()):
         if not (path.startswith("sql/") and path.endswith(".sql")):
             continue
-        where = "Simplicity" if path.startswith("sql/simplicity_") else "XODUS"
+        where = "Target" if path.startswith("sql/target_") else "Data Migration"
         for batch in text.split("\n\nGO\n\n"):
             m = re.match(r"\s*CREATE OR ALTER PROCEDURE (\[[^\]]+\]\.\[[^\]]+\])", batch)
-            if m and "usp_xodus_" not in m.group(1):  # the shared helpers are the same for every migration; show the generated ones
+            if m and "usp_dm_" not in m.group(1):  # the shared helpers are the same for every migration; show the generated ones
                 out.append({"name": m.group(1), "database": where, "sql": batch.strip()})
     return out
 
@@ -3470,14 +3470,14 @@ async def data_flow_page(request: Request, entity: str = "", notice: str = "", e
         problem = "Your role cannot see the data flow."
     else:
         try:
-            inputs = _xodus_package_inputs(migration_id)
+            inputs = _dm_package_inputs(migration_id)
             conn = get_db_connection()
             try:
-                codes = _xodus_code_inputs(migration_id)
+                codes = _dm_code_inputs(migration_id)
                 conn.commit()
             finally:
                 conn.close()
-            built = xodus_pipelines.build(migration_id, *inputs, generated_by=user["name"], provenance={}, codes=codes,
+            built = dm_pipelines.build(migration_id, *inputs, generated_by=user["name"], provenance={}, codes=codes,
                                           depends={e: sorted(d) for e, d in _entity_depends().items()}, rules_approved=_approved_rules(migration_id))
             flow = data_flow.build_flow(built["lineage"], built["manifest"], inputs[4])
         except ValueError as exc:
@@ -3789,7 +3789,7 @@ async def raise_gap_change_requests(request: Request, entity_name: str = Form(..
                 "proposed_change, reason, status, requested_by, created_utc) VALUES (?, ?, ?, ?, 'ADD_FIELD', ?, ?, 'OPEN', ?, ?)",
                 (request_id, migration_id, g["entity"], field,
                  f"Add optional canonical field {field} ({g['type']}) to {g['entity']}.",
-                 f"Target gap: Simplicity requires {g['target_field']}{' (required)' if g['required'] else ''} and the canonical model has no source field.",
+                 f"Target gap: Target requires {g['target_field']}{' (required)' if g['required'] else ''} and the canonical model has no source field.",
                  user["name"], datetime.now(timezone.utc).isoformat()))
             raised.append(request_id)
             state_store.audit_log.append({"event": "CANONICAL_CHANGE_REQUESTED", "actor": user["name"],
@@ -3941,10 +3941,10 @@ def _add_generic_and_linked(package: Dict[str, Any], migration_id: str, generate
     """Make the export self-contained for a factory that has nothing yet: the generic pipelines and datasets (a stable-pipeline package
     already has them; the simulated one gets them added) and the fixed linked services written from the form."""
     files = package["files"]
-    if package["manifest"].get("carrier") != "XODUS-SQL-ADF" and "pipeline/PL_XODUS_Run.json" not in files:
+    if package["manifest"].get("carrier") != "Data Migration-SQL-ADF" and "pipeline/PL_DM_Run.json" not in files:
         try:
-            built = xodus_pipelines.build(migration_id, *_xodus_package_inputs(migration_id), generated_by=generated_by, provenance=provenance,
-                                          codes=_xodus_code_inputs(migration_id), depends={e: sorted(d) for e, d in _entity_depends().items()},
+            built = dm_pipelines.build(migration_id, *_dm_package_inputs(migration_id), generated_by=generated_by, provenance=provenance,
+                                          codes=_dm_code_inputs(migration_id), depends={e: sorted(d) for e, d in _entity_depends().items()},
                                           rules_approved=_approved_rules(migration_id))
         except ValueError:
             built = None  # the generic pipelines need the migration's files and mappings; without them only the per-migration pipeline is exported
@@ -3952,9 +3952,9 @@ def _add_generic_and_linked(package: Dict[str, Any], migration_id: str, generate
             for path, text in built["files"].items():
                 if path.startswith(("pipeline/", "dataset/", "sql/")):
                     files.setdefault(path, text)
-            package["manifest"]["genericPipelines"] = list(xodus_pipelines.STABLE_PIPELINES) + [built["manifest"]["setupPipeline"]]
-            package["manifest"]["genericPipelinesNote"] = ("Generic, parameterised pipelines (PL_XODUS_Run and its children, plus the per-migration setup pipeline) and their "
-                                                           "datasets. They use the linked services LS_BLOB, LS_SQL_Target and LS_SQL_Simplicity.")
+            package["manifest"]["genericPipelines"] = list(dm_pipelines.STABLE_PIPELINES) + [built["manifest"]["setupPipeline"]]
+            package["manifest"]["genericPipelinesNote"] = ("Generic, parameterised pipelines (PL_DM_Run and its children, plus the per-migration setup pipeline) and their "
+                                                           "datasets. They use the linked services LS_BLOB, LS_SQL_Target and LS_SQL_Live.")
     conn = get_db_connection()
     try:
         form = _linked_service_form(conn)
@@ -4030,8 +4030,8 @@ async def download_adf_package(request: Request):
         if env.get("simulated", True):
             package = adf_package.build(migration_id, spec, approved, rules, env, user["name"], provenance)
         else:  # the configured Azure environment: stable pipelines plus the generated SQL (raw -> canonical -> mirror -> live)
-            built = xodus_pipelines.build(migration_id, *_xodus_package_inputs(migration_id), generated_by=user["name"], provenance=provenance,
-                                          codes=_xodus_code_inputs(migration_id), depends={e: sorted(d) for e, d in _entity_depends().items()},
+            built = dm_pipelines.build(migration_id, *_dm_package_inputs(migration_id), generated_by=user["name"], provenance=provenance,
+                                          codes=_dm_code_inputs(migration_id), depends={e: sorted(d) for e, d in _entity_depends().items()},
                                           rules_approved=_approved_rules(migration_id))
             package = {"files": built["files"], "manifest": {**built["manifest"], "simulated": False, "pipeline": built["manifest"]["setupPipeline"],
                                                              "entities": built["manifest"]["canonical"], "warnings": []}}
@@ -5364,7 +5364,7 @@ async def preview_entity_resolution(request: Request):
     return render_template_with_context(request, "entity_resolution.html", _er_context(request, user, preview=out))
 
 
-def _xodus_code_inputs(migration_id: str) -> Dict[str, Any]:
+def _dm_code_inputs(migration_id: str) -> Dict[str, Any]:
     """The code maps a stable-pipeline package carries (canonical model v2): approved source values and the target system's values."""
     conn = get_db_connection()
     try:
@@ -5532,7 +5532,7 @@ def _landing_container() -> str:
 
 
 def _landing_split() -> bool:
-    """True when the real files come from a landing container of their own: XODUS then creates folders only for the samples."""
+    """True when the real files come from a landing container of their own: Data Migration then creates folders only for the samples."""
     return bool(str(state_store.questionnaire_data.get("migration_setup", {}).get("landing_container") or "").strip())
 
 
@@ -5631,7 +5631,7 @@ async def save_blob_container(request: Request, container: str = Form("")):
 @app.post("/api/blob/landing")
 async def save_blob_landing(request: Request, landing_container: str = Form(""), landing_folder: str = Form("")):
     """Save where the real source files arrive: the data platform's landing container and the folder in it. Nothing is created or contacted;
-    XODUS only reads from landing. A blank container goes back to the single-container layout."""
+    Data Migration only reads from landing. A blank container goes back to the single-container layout."""
     user = get_current_user(request)
     container = landing_container.strip().lower()
     if container and not blob_source.NAME_OK.match(container):
@@ -5661,7 +5661,7 @@ async def test_blob_storage(request: Request):
         return _blob_back("error", f"Container '{st['container']}' exists but the {'sample' if st.get('landing_split') else 'raw/stage/curated'} folders are not all in place. Use 'Create folders'.")
     land = st.get("landing")
     if land and not land["exists"]:
-        return _blob_back("error", f"Sample container '{st['container']}' is ready, but landing container '{land['container']}' does not exist. XODUS does not create it; ask the data platform team.")
+        return _blob_back("error", f"Sample container '{st['container']}' is ready, but landing container '{land['container']}' does not exist. Data Migration does not create it; ask the data platform team.")
     if land:
         return _blob_back("notice", f"Storage account {st['account']} reachable; sample container '{st['container']}' is ready and landing {land['container']}/{land['folder']} holds {land['files']} source file(s)."
                           + (f" {land['detail']}" if land["detail"] else ""))
@@ -5764,7 +5764,7 @@ async def upload_entity_sample_file(
             )
             agent_analysis["file_id"] = record["file_id"]
             agent_analysis["filename"] = record["filename"]
-            agent_analysis["analyzed_by"] = "XODUS discovery"
+            agent_analysis["analyzed_by"] = "Data Migration discovery"
             agent_analysis["analyzed_utc"] = datetime.now(timezone.utc).isoformat()
             record["agent_analysis"] = agent_analysis
         except (ValueError, KeyError, TypeError):
@@ -7490,7 +7490,7 @@ async def reject_cohort(request: Request):
 
 # --- CLIENT ENDPOINTS ---
 
-# --- XODUS data plane: stable pipelines, pull requests, setup, deployment check, runs, promotion gate ---
+# --- Data Migration data plane: stable pipelines, pull requests, setup, deployment check, runs, promotion gate ---
 
 def _entity_depends() -> Dict[str, set]:
     """{entity: the entities whose records must load first}: every entity a field of it points at (from the firm configuration)."""
@@ -7515,8 +7515,8 @@ def _with_downstream(selected: List[str], depends: Dict[str, Any]) -> List[str]:
 
 
 def live_validation_status(conn, migration_id: str) -> Optional[Dict[str, Any]]:
-    """The latest live validation of the current batch (the batch of the latest PL_XODUS_Run), or None."""
-    run = adf_runs.latest(conn, migration_id, "PL_XODUS_Run")
+    """The latest live validation of the current batch (the batch of the latest PL_DM_Run), or None."""
+    run = adf_runs.latest(conn, migration_id, "PL_DM_Run")
     return live_validation.latest(conn, migration_id, run["batch_id"]) if run and run.get("batch_id") else None
 
 
@@ -7529,8 +7529,8 @@ def _load_order(entities: List[str]) -> List[str]:
     return order
 
 
-def _xodus_package_inputs(migration_id: str):
-    """What xodus_pipelines.build needs, from the approved state of this migration (approved files, mappings, rules, derivations)."""
+def _dm_package_inputs(migration_id: str):
+    """What dm_pipelines.build needs, from the approved state of this migration (approved files, mappings, rules, derivations)."""
     conn = get_db_connection()
     try:
         spec = target_connector.spec(conn)
@@ -7592,11 +7592,11 @@ def _xodus_package_inputs(migration_id: str):
             if rec:
                 files[parent] = list(rec.get("columns") or [])
     raw_files = [{"file_name": n, "columns": c} for n, c in sorted(files.items())]
-    env = {"container": _landing_container(), "rawFolder": _raw_prefix(), "liveSchema": (live or {}).get("schema_name") or "simplicity"}
+    env = {"container": _landing_container(), "rawFolder": _raw_prefix(), "liveSchema": (live or {}).get("schema_name") or "target"}
     return spec, approved, rules, entities, raw_files, _load_order(list(entities)), env
 
 
-def _xodus_package(conn, migration_id: str):
+def _dm_package(conn, migration_id: str):
     """(artifact, {"manifest", "files"}) for the latest stored package when it is a stable-pipeline package; (artifact or None, None) otherwise."""
     art = artifact_store.latest(conn, migration_id, "ADF_PACKAGE")
     if not art:
@@ -7608,7 +7608,7 @@ def _xodus_package(conn, migration_id: str):
         manifest = json.loads(files.get("manifest.json") or "{}")
     except (KeyError, ValueError, zipfile.BadZipFile):
         return art, None
-    return (art, {"manifest": manifest, "files": files}) if manifest.get("carrier") == "XODUS-SQL-ADF" else (art, None)
+    return (art, {"manifest": manifest, "files": files}) if manifest.get("carrier") == "Data Migration-SQL-ADF" else (art, None)
 
 
 _FINISHED_RUN = ("SUCCEEDED", "FAILED", "CANCELLED")
@@ -7639,7 +7639,7 @@ def _data_plane_state(migration_id: str, refresh_runs: bool = False) -> Dict[str
     """Everything stages 08-10 show about the stable-pipeline package: pull requests, setup run, deployment check, runs, gate."""
     conn = get_db_connection()
     try:
-        art, pkg = _xodus_package(conn, migration_id)
+        art, pkg = _dm_package(conn, migration_id)
         out: Dict[str, Any] = {"pkg": pkg, "artifact": art}
         if pkg:
             man = pkg["manifest"]
@@ -7649,8 +7649,8 @@ def _data_plane_state(migration_id: str, refresh_runs: bool = False) -> Dict[str
             out["open_pr"] = next((p for p in out["prs"] if p["package_version"] == man["version"] and p["state"] == "OPEN"), None)
             out["package_stale"] = _code_map_stale(conn, migration_id, man)  # approvals changed since this package was built
             out["setup_run"] = adf_runs.latest(conn, migration_id, man["setupPipeline"])
-            out["run"] = adf_runs.latest(conn, migration_id, "PL_XODUS_Run")
-            out["promote_run"] = adf_runs.latest(conn, migration_id, "PL_XODUS_Promote")
+            out["run"] = adf_runs.latest(conn, migration_id, "PL_DM_Run")
+            out["promote_run"] = adf_runs.latest(conn, migration_id, "PL_DM_Promote")
             out["running"] = {k: bool(out[r] and out[r]["status"] not in _FINISHED_RUN) for k, r in (("setup", "setup_run"), ("run", "run"), ("promote", "promote_run"))}
             if refresh_runs:
                 for k in ("setup_run", "run", "promote_run"):
@@ -7716,13 +7716,13 @@ async def open_package_pull_request(request: Request):
     conn = get_db_connection()
     try:
         try:
-            art, pkg = _xodus_package(conn, migration_id)
+            art, pkg = _dm_package(conn, migration_id)
             if not pkg:
                 raise ValueError("Generate the pipeline package first (07 Transformation SQL) with the Azure environment set up.")
             man = pkg["manifest"]
-            body = (f"Generated by XODUS from approved mappings only, for {migration_id}.\n\n- Package {art['artifact_id']} v{art['artifact_version']}, version {man['version']}\n"
+            body = (f"Generated by Data Migration from approved mappings only, for {migration_id}.\n\n- Package {art['artifact_id']} v{art['artifact_version']}, version {man['version']}\n"
                     f"- Setup pipeline: {man['setupPipeline']} (run it after merging)\n- Entities in load order: {', '.join(man['loadOrder'])}\n"
-                    f"- Live tables: {', '.join(t['live_table'] for t in man['liveTables'])}\n\nOpened by {user['name']} in XODUS; approve and merge it from the Publish page.")
+                    f"- Live tables: {', '.join(t['live_table'] for t in man['liveTables'])}\n\nOpened by {user['name']} in Data Migration; approve and merge it from the Publish page.")
             pr = git_pull_requests.open_pull_request(conn, user["name"], migration_id, pkg["files"], man["version"], art["artifact_id"], body)
         except ValueError as exc:
             return _dp_redirect("/publish-artifacts", "error", str(exc))
@@ -7731,7 +7731,7 @@ async def open_package_pull_request(request: Request):
         conn.close()
     _target_setup_audit("PULL_REQUEST_OPENED", user, {"number": pr["number"], "branch": pr["branch"], "version": pr["package_version"]})
     return _dp_redirect("/publish-artifacts", "notice", f"Pull request #{pr['number']} opened ({pr['files']} files on {pr['branch']}"
-                        + (f"; it also removes {len(pr['removed'])} file(s) of the earlier XODUS package" if pr.get("removed") else "") + "). Approve and merge it below.")
+                        + (f"; it also removes {len(pr['removed'])} file(s) of the earlier Data Migration package" if pr.get("removed") else "") + "). Approve and merge it below.")
 
 
 @app.post("/api/git/pull-request/{number}/refresh")
@@ -7751,14 +7751,14 @@ async def refresh_package_pull_request(request: Request, number: int):
 
 @app.post("/api/git/pull-request/{number}/merge")
 async def merge_package_pull_request(request: Request, number: int):
-    """Option b: the signed-in Migration Analyst approves; XODUS records them and merges the pull request on their behalf."""
+    """Option b: the signed-in Migration Analyst approves; Data Migration records them and merges the pull request on their behalf."""
     user = get_current_user(request)
     migration_id = str(state_store.questionnaire_data.get("migration_id", "MIG-UNCONFIGURED"))
     conn = get_db_connection()
     try:
         # Only the pull request of the current, up-to-date package may be merged: an older one, or one whose package is stale, would
         # deploy SQL that no longer matches the approvals.
-        _, pkg = _xodus_package(conn, migration_id)
+        _, pkg = _dm_package(conn, migration_id)
         target = next((p for p in git_pull_requests.list_for(conn, migration_id) if p["number"] == number), None)
         if pkg and target and target["package_version"] != pkg["manifest"]["version"]:
             return _dp_redirect("/publish-artifacts", "error", f"Pull request #{number} is for an older package; it is superseded by {pkg['manifest']['version']}.")
@@ -7777,13 +7777,13 @@ async def merge_package_pull_request(request: Request, number: int):
 
 @app.post("/api/data-plane/setup")
 async def run_setup_pipeline(request: Request):
-    """Starts PL_XODUS_Setup_<migration> through the service principal: deploys this package's SQL objects. Needs the merged pull request."""
+    """Starts PL_DM_Setup_<migration> through the service principal: deploys this package's SQL objects. Needs the merged pull request."""
     user = get_current_user(request)
     migration_id = str(state_store.questionnaire_data.get("migration_id", "MIG-UNCONFIGURED"))
     conn = get_db_connection()
     try:
         try:
-            art, pkg = _xodus_package(conn, migration_id)
+            art, pkg = _dm_package(conn, migration_id)
             if not pkg:
                 raise ValueError("Generate the pipeline package first (07 Transformation SQL).")
             man = pkg["manifest"]
@@ -7830,7 +7830,7 @@ async def run_deployment_check(request: Request):
     conn = get_db_connection()
     try:
         try:
-            art, pkg = _xodus_package(conn, migration_id)
+            art, pkg = _dm_package(conn, migration_id)
             if not pkg:
                 raise ValueError("Generate the pipeline package first (07 Transformation SQL).")
             res = deployment_check.run(conn, migration_id, pkg["manifest"], user["name"])
@@ -7847,14 +7847,14 @@ async def run_deployment_check(request: Request):
 
 @app.post("/api/data-plane/start")
 async def start_data_plane_run(request: Request):
-    """Stage 09: start PL_XODUS_Run for a new batch through the service principal. The approver is the signed-in user."""
+    """Stage 09: start PL_DM_Run for a new batch through the service principal. The approver is the signed-in user."""
     user = get_current_user(request)
     migration_id = str(state_store.questionnaire_data.get("migration_id", "MIG-UNCONFIGURED"))
     form = await request.form()
     selected = [str(x).strip() for x in form.getlist("entities") if str(x).strip()]  # none = a whole new batch
     conn = get_db_connection()
     try:
-        art, pkg = _xodus_package(conn, migration_id)
+        art, pkg = _dm_package(conn, migration_id)
         reasons = []
         entities_param, batch = "", ""
         if not pkg:
@@ -7867,7 +7867,7 @@ async def start_data_plane_run(request: Request):
                 unknown = [e for e in selected if e not in man["loadOrder"]]
                 if unknown:
                     reasons.append("Not entities of this package: " + ", ".join(unknown) + ".")
-                last = adf_runs.latest(conn, migration_id, "PL_XODUS_Run")
+                last = adf_runs.latest(conn, migration_id, "PL_DM_Run")
                 if not last or not last.get("batch_id"):
                     reasons.append("There is no batch to rerun entities in: start a whole batch first.")
                 else:
@@ -7884,14 +7884,14 @@ async def start_data_plane_run(request: Request):
                 reasons.append("The deployment check has not passed for this package (stage 08).")
         if workflow_progress().get("validation_status") != "PASS":
             reasons.append("Mapping validation has not passed (stage 05).")
-        busy = _run_in_progress(conn, migration_id, "PL_XODUS_Run")
+        busy = _run_in_progress(conn, migration_id, "PL_DM_Run")
         if busy:
             reasons.append(_already_running_message(busy))
         if reasons:
             return _dp_redirect("/execution", "error", "Not started: " + " ".join(reasons))
         batch = batch or "B" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         try:
-            req = adf_runs.start(conn, migration_id, "PL_XODUS_Run", {"MigrationId": migration_id, "MigrationSlug": man["migrationSlug"], "BatchId": batch,
+            req = adf_runs.start(conn, migration_id, "PL_DM_Run", {"MigrationId": migration_id, "MigrationSlug": man["migrationSlug"], "BatchId": batch,
                                                                      **({"Entities": entities_param} if man.get("waves") else {})},  # an older pipeline has no such parameter
                                  user["name"], batch_id=batch)
         except ValueError as exc:
@@ -7908,7 +7908,7 @@ async def start_data_plane_run(request: Request):
 
 @app.post("/api/data-plane/promote")
 async def promote_batch(request: Request):
-    """Stage 10, after sign-off: start PL_XODUS_Promote. The pipeline itself refuses unless the gate row matches the mirror."""
+    """Stage 10, after sign-off: start PL_DM_Promote. The pipeline itself refuses unless the gate row matches the mirror."""
     user = get_current_user(request)
     migration_id = str(state_store.questionnaire_data.get("migration_id", "MIG-UNCONFIGURED"))
     state = _data_plane_state(migration_id)
@@ -7927,10 +7927,10 @@ async def promote_batch(request: Request):
             gate = promotion_gate.status(conn, migration_id, run["batch_id"])
             if not gate:
                 raise ValueError(f"Batch {run['batch_id']} has no recorded sign-off. The Validation Specialist signs off the target validation first.")
-            busy = _run_in_progress(conn, migration_id, "PL_XODUS_Promote")
+            busy = _run_in_progress(conn, migration_id, "PL_DM_Promote")
             if busy:
                 raise ValueError(_already_running_message(busy))
-            req = adf_runs.start(conn, migration_id, "PL_XODUS_Promote", {"MigrationId": migration_id, "MigrationSlug": man["migrationSlug"], "BatchId": run["batch_id"]},
+            req = adf_runs.start(conn, migration_id, "PL_DM_Promote", {"MigrationId": migration_id, "MigrationSlug": man["migrationSlug"], "BatchId": run["batch_id"]},
                                  user["name"], batch_id=run["batch_id"])
         except ValueError as exc:
             return _dp_redirect("/validation-rules", "error", str(exc))
@@ -7966,7 +7966,7 @@ async def target_validation_row_keys(request: Request, run_id: str):
 
 @app.post("/api/live-validation/run")
 async def run_live_validation(request: Request):
-    """After a promotion: read-only checks on the live tables in Simplicity (separate from the target validation of the mirror)."""
+    """After a promotion: read-only checks on the live tables in Target (separate from the target validation of the mirror)."""
     user = get_current_user(request)
     migration_id = str(state_store.questionnaire_data.get("migration_id", "MIG-UNCONFIGURED"))
     state = _data_plane_state(migration_id)
@@ -7990,7 +7990,7 @@ async def run_live_validation(request: Request):
                         f"Live validation {res['run_id']}: {res['status']}." + ("" if not fails else " " + fails[0]["detail"]))
 
 
-def _xodus_validation_entities(migration_id: str, man: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+def _dm_validation_entities(migration_id: str, man: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     """Stage 10 checks for the stable-pipeline package: canonical tables vs raw files, mirror tables vs the live columns."""
     conn = get_db_connection()
     try:
@@ -8006,9 +8006,9 @@ def _xodus_validation_entities(migration_id: str, man: Dict[str, Any]) -> Dict[s
         entity, canon = t["entity"], man["canonical"][t["entity"]]
         e = out.setdefault(entity, {"staging_table": canon["table"], "expected_rows": None, "key": canon["key"], "tables": {}, "unmapped_required": []})
         if len(canon["files"]) == 1:
-            e["expected_sql"] = f"SELECT COUNT(*) FROM [xodus_raw].[{canon['files'][0]}]"
+            e["expected_sql"] = f"SELECT COUNT(*) FROM [dm_raw].[{canon['files'][0]}]"
         if canon.get("xref"):
-            e["expected_sql"] = f"SELECT COUNT(DISTINCT [survivor_key]) FROM [xodus_canon].[{canon['xref']}]"
+            e["expected_sql"] = f"SELECT COUNT(DISTINCT [survivor_key]) FROM [dm_canon].[{canon['xref']}]"
             e["resolution"] = canon.get("resolution") or []
         coded = ((man.get("codeSets") or {}).get("coded") or {}).get(entity) or {}
         if coded and "code_sets" not in e:
@@ -8023,7 +8023,7 @@ def _xodus_validation_entities(migration_id: str, man: Dict[str, Any]) -> Dict[s
         mine = [m for m in approved if m["entity_name"] == entity and m["target_field"] in fields and fields[m["target_field"]]["table"] == t["live_table"] and m.get("canonical_field")]
         live = live_cols.get(t["live_table"], {})
         tt = {"columns": {m["canonical_field"]: fields[m["target_field"]]["column"] for m in mine}, "required": [], "code_lists": {}, "types": {}, "max_lengths": {},
-              "row_key": "xodus_source_key"}
+              "row_key": "dm_source_key"}
         for m in mine:
             f, col = fields[m["target_field"]], fields[m["target_field"]]["column"]
             d = live.get(col, {})

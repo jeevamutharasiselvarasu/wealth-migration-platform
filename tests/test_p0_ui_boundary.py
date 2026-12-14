@@ -211,10 +211,10 @@ def test_entity_scope_screen_redirects_into_source_discovery():
 def test_demo_login_is_loaded_from_configuration_and_password_is_not_plaintext():
     auth = (ROOT / "ui" / "auth.py").read_text(encoding="utf-8")
     users = __import__("json").loads((ROOT / "config" / "auth" / "demo_users.json").read_text(encoding="utf-8"))
-    assert "XODUS_DEMO_MODE" in auth
+    assert "DM_DEMO_MODE" in auth
     assert "hashlib.sha256" in auth
     assert "password123" not in auth
-    assert users["users"][0]["email"] == "jeeva@simplicitywealth.com"
+    assert users["users"][0]["email"] == "jeeva@targetfirm.com"
     assert all("password" not in key for user in users["users"] for key in user), "no credential material in tracked fixtures"
     import fnmatch
     patterns = [l.strip() for l in (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines() if l.strip() and not l.startswith(("#", "!"))]
@@ -357,17 +357,17 @@ def test_demo_sign_in_requires_locally_supplied_hash(monkeypatch):
 
     from ui.auth import SessionManager
 
-    monkeypatch.delenv("XODUS_DEMO_PASSWORD_HASHES", raising=False)
+    monkeypatch.delenv("DM_DEMO_PASSWORD_HASHES", raising=False)
     monkeypatch.setattr(SessionManager, "_load_local_password_hashes", staticmethod(lambda _path: {}))
-    assert SessionManager().authenticate("jeeva@simplicitywealth.com", "anything", "Platform Admin") is None
+    assert SessionManager().authenticate("jeeva@targetfirm.com", "anything", "Platform Admin") is None
 
     monkeypatch.undo()
     digest = hashlib.sha256(b"unit-test-secret").hexdigest()
-    monkeypatch.setenv("XODUS_DEMO_PASSWORD_HASHES", json.dumps({"jeeva@simplicitywealth.com": digest}))
+    monkeypatch.setenv("DM_DEMO_PASSWORD_HASHES", json.dumps({"jeeva@targetfirm.com": digest}))
     manager = SessionManager()
-    assert manager.authenticate("jeeva@simplicitywealth.com", "wrong", "Platform Admin") is None
-    assert manager.authenticate("jeeva@simplicitywealth.com", "unit-test-secret", "Platform Admin")
-    assert manager.authenticate("analyst.demo@simplicitywealth.com", "unit-test-secret", "Migration Analyst") is None
+    assert manager.authenticate("jeeva@targetfirm.com", "wrong", "Platform Admin") is None
+    assert manager.authenticate("jeeva@targetfirm.com", "unit-test-secret", "Platform Admin")
+    assert manager.authenticate("analyst.demo@targetfirm.com", "unit-test-secret", "Migration Analyst") is None
 
 
 def _progress(**over):
@@ -381,12 +381,12 @@ def _progress(**over):
 def test_workflow_view_derives_step_states_chip_and_tasks():
     import ui.app as app_module
 
-    view = app_module.build_workflow_view(_progress(), {"migration_name": "M1", "source_firm": "CoreCap", "target_system": "Simplicity",
+    view = app_module.build_workflow_view(_progress(), {"migration_name": "M1", "source_firm": "Legacy", "target_system": "Target",
                                                          "canonical_version": "v1", "firm_config_version": "1+abc"}, "MIG-X")
     states = {s["key"]: s["state"] for s in view["steps"]}
     assert states == {"setup": "done", "discover": "done", "map": "done", "validate": "current"}
     assert view["status_chip"] == {"label": "Ready to validate", "tone": "info"}
-    assert view["facts"]["route"] == "CoreCap → Simplicity" and view["facts"]["name"] == "M1"
+    assert view["facts"]["route"] == "Legacy → Target" and view["facts"]["name"] == "M1"
 
     blocked = app_module.build_workflow_view(
         _progress(rfi_open=2, files_pending=1, files_confirmed=1, next={"step": "discover"}), {}, "MIG-X")
@@ -516,14 +516,14 @@ def test_git_ignored_local_users_add_rehearsal_accounts_without_replacing_tracke
     import json, shutil
     from ui.auth import SessionManager
     shutil.copy(ROOT / "config" / "auth" / "demo_users.json", tmp_path / "demo_users.json")
-    (tmp_path / "demo_passwords.local.json").write_text(json.dumps({"extra@example.invalid": "h1", "jeeva@simplicitywealth.com": "h2"}))
+    (tmp_path / "demo_passwords.local.json").write_text(json.dumps({"extra@example.invalid": "h1", "jeeva@targetfirm.com": "h2"}))
     (tmp_path / "demo_users.local.json").write_text(json.dumps({"users": [
         {"email": "extra@example.invalid", "name": "Extra", "default_role": "Platform Admin"},
-        {"email": "jeeva@simplicitywealth.com", "name": "Impostor", "default_role": "Domain SME"}]}))
+        {"email": "jeeva@targetfirm.com", "name": "Impostor", "default_role": "Domain SME"}]}))
     monkeypatch.setattr(SessionManager, "DEMO_DIR", tmp_path)
     mgr = SessionManager()
     assert mgr.authorized_users["extra@example.invalid"]["name"] == "Extra"
-    assert mgr.authorized_users["jeeva@simplicitywealth.com"]["name"] != "Impostor"  # a local file cannot override a tracked user
+    assert mgr.authorized_users["jeeva@targetfirm.com"]["name"] != "Impostor"  # a local file cannot override a tracked user
     (tmp_path / "demo_users.local.json").unlink()
     assert "extra@example.invalid" not in SessionManager().authorized_users  # absent file is fine
 
@@ -556,7 +556,7 @@ def test_suite_shell_links_all_spaces_and_keeps_governance_and_tenant_pages_out_
     assert "/canonical-changes" not in rail and "/admin/users" not in rail  # moved to Governance and Tenant settings, not duplicated
     for stage in ("Loader & Inspector", "Discovery", "Business Rules", "Schema Mapper", "Mapping Validation Review", "Transformation SQL", "Publish artifacts", "ADF Execution", "Target validation"):
         assert stage in base
-    for asset in ("suite.css", "dm.css", "xodus.css", "legacy.css"):
+    for asset in ("suite.css", "dm.css", "platform.css", "legacy.css"):
         assert (root / "static" / asset).is_file()
     assert "cdn.tailwindcss.com" in base  # fallback kept while pages are converted
     assert "Party" not in base
@@ -572,7 +572,7 @@ def test_suite_home_is_the_post_login_landing_and_opens_data_migration_on_the_sa
     assert 'href="/continue-data-migration"' in suite and 'href="/migration-setup"' in (ROOT / "ui" / "templates" / "continue_data_migration.html").read_text(encoding="utf-8")  # Data Migration and its setup open from the suite home
     assert 'href="/migrations"' in (ROOT / "ui" / "templates" / "continue_data_migration.html").read_text(encoding="utf-8")  # continue opens the workspaces list, not a migration's Overview
     assert "Planned" not in top  # Deal Room and Governance are live, served from the supplied template
-    assert "Sign in to XODUS-AMP" in login and "no second password" in login
+    assert "Sign in to Data Migration Workbench" in login and "no second password" in login
     assert 'class="xbrand" href="/suite"' in _shell_source()  # the brand returns to the suite home
 
 
@@ -583,7 +583,7 @@ def test_persona_selector_switches_in_place_and_rejects_open_redirects(tmp_path,
     import ui.state as state_module
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "p.db"); monkeypatch.setattr(state_module, "SOURCE_UPLOAD_ROOT", tmp_path / "uploads")
     app_module.state_store = state_module.WorkspaceStateStore(); db.init_db()
-    app_module.session_mgr.active_sessions["sid-p"] = {"email": "sme.demo@simplicitywealth.com", "name": "Sam S.", "role": "Migration Analyst"}  # a multi-persona user; the Platform Admin holds one persona only
+    app_module.session_mgr.active_sessions["sid-p"] = {"email": "sme.demo@targetfirm.com", "name": "Sam S.", "role": "Migration Analyst"}  # a multi-persona user; the Platform Admin holds one persona only
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app_module.app), base_url="http://t", cookies={"session_id": "sid-p"}) as c:
@@ -613,7 +613,7 @@ def test_deal_room_and_governance_serve_the_template_pages_with_app_links_and_sy
             deal = await c.get("/deal-room"); gov = await c.get("/governance")
             assert deal.status_code == 200 and gov.status_code == 200
             for page in (deal.text, gov.text):
-                assert 'localStorage.setItem("xodus.role","MA")' in page
+                assert 'localStorage.setItem("dm.role","MA")' in page
                 assert ".html" not in page.replace("filename", "") or all(h not in page for h in ("index.html", "data-migration.html", "deal-room.html", "governance.html", "tenant.html"))
                 assert "/migrations" in page and "/suite" in page
                 assert "label[for=xrole]" in page and "/persona-selection" in page  # one persona selector: the template's demo list is replaced
@@ -632,7 +632,7 @@ def test_assistant_tenant_and_workspace_views_follow_the_template(tmp_path, monk
     import ui.state as state_module
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "v.db"); monkeypatch.setattr(state_module, "SOURCE_UPLOAD_ROOT", tmp_path / "uploads")
     app_module.state_store = state_module.WorkspaceStateStore(); db.init_db()
-    app_module.session_mgr.active_sessions["sid-v"] = {"email": "sme.demo@simplicitywealth.com", "name": "Sam S.", "role": "Migration Analyst"}
+    app_module.session_mgr.active_sessions["sid-v"] = {"email": "sme.demo@targetfirm.com", "name": "Sam S.", "role": "Migration Analyst"}
 
     async def run():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app_module.app), base_url="http://t", cookies={"session_id": "sid-v"}) as c:
@@ -673,7 +673,7 @@ def test_failed_stage_is_marked_failed_not_just_current():
     base = {"files_total": 4, "files_pending": 0, "mappings_approved": 43, "proposals_pending": 0, "rfi_open": 0, "er_pending": 0,
             "roles_needed": False, "codes_pending": 0, "codes_needed": False, "target_provisioned": True, "target_pending": 0,
             "validation_status": "PASS", "target_validation_status": "FAIL", "run_status": "SUCCEEDED",
-            "data_plane": {"xodus": True, "promoted": False, "live_validation": ""}}
+            "data_plane": {"dm": True, "promoted": False, "live_validation": ""}}
     view = app_module.build_stage_view(base, 16, 0, 22, True, 1, True)
     states = {s["number"]: s["state"] for s in view["stages"]}
     assert states["05"] == "done" and states["09"] == "done" and states["10"] == "failed"

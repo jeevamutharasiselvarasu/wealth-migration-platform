@@ -35,7 +35,7 @@ DEFAULT_TOKEN_ENV = "GITHUB_ADF_TOKEN"
 DEFAULT_BRANCH = "main"
 DEFAULT_FOLDER = "adf"
 API = "https://api.github.com"
-# Linked services that earlier XODUS packages generated. Hand-made ones (LS_BLOB, LS_SQL_Target, anything else) are never in this list.
+# Linked services that earlier Data Migration packages generated. Hand-made ones (LS_BLOB, LS_SQL_Target, anything else) are never in this list.
 GENERATED_LINKED_SERVICES = ("LS_ADLS_Staging", "LS_ADLS_Staging_Sim", "LS_KeyVault", "LS_KeyVault_Sim", "LS_SQL_Target_Sim")
 
 
@@ -145,22 +145,22 @@ def _unreachable(exc: Exception) -> str:
 
 def layout(cfg: Dict[str, Any], migration_id: str, package_files: Dict[str, str]) -> Dict[str, str]:
     """Where each package file goes in the repository. Native Data Factory JSON goes under the ADF root folder (what the
-    factory reads once the repository is linked); the SQL, ARM template and manifest go beside it under xodus/<migration>/."""
+    factory reads once the repository is linked); the SQL, ARM template and manifest go beside it under dm/<migration>/."""
     mig = re.sub(r"[^A-Za-z0-9_-]", "_", migration_id)
     out: Dict[str, str] = {}
     for path, text in package_files.items():
         if not FILE_PATH.match(path) or ".." in path.split("/"):
             raise ValueError(f"Unsafe file path in the package: {path}")
         native = path.split("/")[0] in NATIVE_DIRS
-        out[(f"{cfg['adf_folder']}/{path}" if native else f"xodus/{mig}/{path}")] = text
+        out[(f"{cfg['adf_folder']}/{path}" if native else f"dm/{mig}/{path}")] = text
     return out
 
 
 def publish(conn: sqlite3.Connection, actor: str, migration_id: str, package_files: Dict[str, str], message: str,
             http: Callable[..., httpx.Response] = _default_http, artifact_id: str = "", replace: bool = False, prune_linked: bool = False) -> Dict[str, Any]:
     """Add one commit with the package files to the configured branch (Git Data API). Never forces or touches other branches.
-    With replace=True the same commit also deletes the files that earlier XODUS packages put in the repository (pipeline, dataset and
-    trigger folders under the ADF root, and the xodus/ folder) that the new package does not contain. linkedService/ and every
+    With replace=True the same commit also deletes the files that earlier Data Migration packages put in the repository (pipeline, dataset and
+    trigger folders under the ADF root, and the dm/ folder) that the new package does not contain. linkedService/ and every
     other path are never deleted; the history keeps the removed files."""
     cfg = get_config(conn)
     if not cfg:
@@ -191,7 +191,7 @@ def publish(conn: sqlite3.Connection, actor: str, migration_id: str, package_fil
             listing = call("GET", f"/git/trees/{base_tree}?recursive=1")
             if listing.get("truncated"):
                 raise ValueError("The repository is too large to list safely; nothing was deleted or published.")
-            clear_dirs = tuple(f"{cfg['adf_folder']}/{d}/" for d in NATIVE_DIRS if d != "linkedService") + ("xodus/",)
+            clear_dirs = tuple(f"{cfg['adf_folder']}/{d}/" for d in NATIVE_DIRS if d != "linkedService") + ("dm/",)
             generated = {f"{cfg['adf_folder']}/linkedService/{n}.json" for n in GENERATED_LINKED_SERVICES} if prune_linked else set()
             for node in listing.get("tree", []):
                 path = node.get("path", "")

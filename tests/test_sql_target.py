@@ -4,7 +4,7 @@ import pytest
 
 from control_plane.services import sql_target as st
 
-GOOD = {"server": "AFSW.database.windows.net", "database_name": "simplicitydb", "username": "loader", "password_env_var": "", "schema_name": ""}
+GOOD = {"server": "AFSW.database.windows.net", "database_name": "targetdb", "username": "loader", "password_env_var": "", "schema_name": ""}
 
 
 @pytest.fixture
@@ -18,7 +18,7 @@ class _Cur:
     def __init__(self, schema, tables): self.schema, self.tables, self.last = schema, tables, ""
     def execute(self, sql, params=()): self.last = sql
     def fetchone(self):
-        return ("simplicitydb",) if "DB_NAME" in self.last else ((1,) if self.schema else None)
+        return ("targetdb",) if "DB_NAME" in self.last else ((1,) if self.schema else None)
     def fetchall(self): return [(t,) for t in self.tables]
 
 
@@ -30,7 +30,7 @@ class _Db:
 
 def test_validation_defaults_and_rejects_a_typed_password():
     v = st.validate(GOOD)
-    assert v["server"] == "afsw.database.windows.net" and v["password_env_var"] == "SQL_TARGET_PASSWORD" and v["schema_name"] == "simplicity"
+    assert v["server"] == "afsw.database.windows.net" and v["password_env_var"] == "SQL_TARGET_PASSWORD" and v["schema_name"] == "target"
     for key, bad in [("server", "localhost"), ("password_env_var", "P@ssw0rd!"), ("password_env_var", "POSTGRES_PASSWORD"), ("schema_name", "a;b")]:
         with pytest.raises(ValueError):
             st.validate({**GOOD, key: bad})
@@ -83,14 +83,14 @@ def test_azure_sql_can_be_the_target_system_and_is_inferred_from_its_catalog(con
     from control_plane.services import target_connector as tc
     st.save(conn, "Ann", {**GOOD, "username": "u"})
     monkeypatch.setenv("SQL_TARGET_PASSWORD", "x")
-    schema = {"system": "Azure SQL xodus.simplicity", "version": "", "code_lists": {}, "tables": [
+    schema = {"system": "Azure SQL dm.target", "version": "", "code_lists": {}, "tables": [
         {"name": "ORION_MCL_ACCOUNT", "description": "", "columns": [
             {"name": n, "type": "string", "required": False, "generated": False, "description": "", "code_list": None}
             for n in ("ACCOUNT_NUMBER", "CUSTODIAN", "REGISTRATION_TYPE")]}]}
     monkeypatch.setattr(st, "read_schema", lambda c: schema)
-    monkeypatch.setattr(st, "test_connection", lambda c: {"status": "CONNECTED", "found_tables": "ORION_MCL_ACCOUNT", "check_detail": "Signed in to XODUS."})
+    monkeypatch.setattr(st, "test_connection", lambda c: {"status": "CONNECTED", "found_tables": "ORION_MCL_ACCOUNT", "check_detail": "Signed in to Data Migration."})
     cfg = tc.configure_azure_sql(conn, "Ann", "Sam")
-    assert cfg["connector_type"] == "azure-sql" and cfg["status"] == "CONNECTED" and cfg["endpoint"] == "azure-sql://afsw.database.windows.net/simplicitydb/simplicity"
+    assert cfg["connector_type"] == "azure-sql" and cfg["status"] == "CONNECTED" and cfg["endpoint"] == "azure-sql://afsw.database.windows.net/targetdb/target"
     cfg = tc.infer_model(conn, {"Account": {"ACCT_NUM": "string", "CUSTODIAN_NAME": "string", "REG_TYPE": "string"}})
     assert cfg["status"] == "INFERRED" and "Account" in cfg["model"]["entities"] and cfg["model"]["entities"]["Account"]["target_table"] == ["ORION_MCL_ACCOUNT"] or "ORION_MCL_ACCOUNT" in str(cfg["model"]["entities"]["Account"]["target_table"])
     monkeypatch.setattr(st, "test_connection", lambda c: {"status": "CONNECTED", "found_tables": "", "check_detail": "Signed in. Schema exists but has no tables yet."})
@@ -118,7 +118,7 @@ def test_run_log_status_reports_missing_present_and_unverifiable(conn, monkeypat
     db = _LogDb(False)
     missing = st.run_log_status(conn, lambda c, p: db)
     assert missing == {"checked": True, "exists": False, "detail": missing["detail"]} and "02_run_log.sql" in missing["detail"] and db.closed
-    assert db.c.params == ("simplicity", "xodus_run_log") and "sys.tables" in db.c.sql  # catalog query only, parameterised
+    assert db.c.params == ("target", "dm_run_log") and "sys.tables" in db.c.sql  # catalog query only, parameterised
     assert st.run_log_status(conn, lambda c, p: _LogDb(True))["exists"] is True
 
     def boom(c, p): raise RuntimeError("Login failed; password s3cret rejected")

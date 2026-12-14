@@ -22,7 +22,7 @@
     <div class="sech"><div><span class="num">01</span><h2 style="font-size:18px">Source storage (Blob)</h2><p>Where the files live. Sample files go under sample-raw/ for discovery. The firm's real data is read from the landing container and folder named below, or from raw/ when no landing container is set. Data Factory owns staging and curated.</p></div></div>
   <section class="card" id="blob-storage" data-testid="blob-storage">
     <h3 class="sr-chips">{% if blob.emulator %}<span class="chip ex">Local emulator (Azurite)</span>{% endif %}</h3>
-    <p class="fh">Name the container. XODUS creates the data lake folders in it: <span class="font-mono">sample-raw/</span> (with <span class="font-mono">{{ blob.firm_folder }}</span> for the sample files), <span class="font-mono">raw/</span> (with the same firm folder for the real data), <span class="font-mono">stage/</span> and <span class="font-mono">curated/</span>. Discovery works from the sample files; the pipeline loads the real data from <span class="font-mono">raw/</span>. The storage account itself comes from the server (<span class="font-mono">AZURE_BLOB_CONNECTION_STRING</span>), never from this form.</p>
+    <p class="fh">Name the container. Data Migration creates the data lake folders in it: <span class="font-mono">sample-raw/</span> (with <span class="font-mono">{{ blob.firm_folder }}</span> for the sample files), <span class="font-mono">raw/</span> (with the same firm folder for the real data), <span class="font-mono">stage/</span> and <span class="font-mono">curated/</span>. Discovery works from the sample files; the pipeline loads the real data from <span class="font-mono">raw/</span>. The storage account itself comes from the server (<span class="font-mono">AZURE_BLOB_CONNECTION_STRING</span>), never from this form.</p>
     {% if blob.account %}<p class="fh" data-testid="blob-endpoint">Storage account <span class="font-mono">{{ blob.account }}</span> (from the server's connection string) · container <span class="font-mono">{{ blob.container }}</span>{% if not blob.emulator %} · <span class="font-mono">https://{{ blob.account }}.blob.core.windows.net/{{ blob.container }}</span>{% endif %}</p>{% endif %}
     {% if not blob.configured %}<p class="fh" style="color:var(--bad)">{{ blob.detail }}</p>
     {% elif not blob.reachable %}<p class="fh" style="color:var(--bad)">{{ blob.detail }}</p>{% endif %}
@@ -35,10 +35,10 @@
     </fieldset></form>
     <form action="/api/blob/landing" method="POST" class="card" style="margin-top:12px" data-testid="blob-landing"><fieldset {% if not can_edit_azure %}disabled{% endif %} style="border:0;margin:0;padding:0;min-width:0">
       <h3>Real source files (landing)</h3>
-      <p class="fh">Optional. When the data platform already has its own landing container, name it here and the folder the real files arrive in. XODUS then <b>only reads</b> from landing: it creates nothing there, and the container above holds just the sample files. Staging and curated belong to Data Factory; XODUS does not write to them. Leave the container blank to keep everything in the one container above (<span class="font-mono">raw/&lt;firm&gt;/</span>).</p>
+      <p class="fh">Optional. When the data platform already has its own landing container, name it here and the folder the real files arrive in. Data Migration then <b>only reads</b> from landing: it creates nothing there, and the container above holds just the sample files. Staging and curated belong to Data Factory; Data Migration does not write to them. Leave the container blank to keep everything in the one container above (<span class="font-mono">raw/&lt;firm&gt;/</span>).</p>
       <div class="two">
         <div class="field"><label for="l-container">Landing container</label><input id="l-container" class="input" name="landing_container" value="{{ blob.landing_container_saved }}" placeholder="landing" pattern="[a-z0-9][a-z0-9-]{1,61}[a-z0-9]"></div>
-        <div class="field"><label for="l-folder">Folder in landing</label><input id="l-folder" class="input" name="landing_folder" value="{{ blob.landing_folder_saved }}" placeholder="simplicity/accounts"></div>
+        <div class="field"><label for="l-folder">Folder in landing</label><input id="l-folder" class="input" name="landing_folder" value="{{ blob.landing_folder_saved }}" placeholder="target/accounts"></div>
       </div>
       <button class="btn p sm" style="margin-top:8px" data-testid="blob-landing-save">Save landing</button>
       {% if blob.landing %}<span class="fh" style="margin-left:8px">{% if blob.landing.exists %}<span class="chip ok">Landing found</span> {{ blob.landing.files }} source file(s) in <span class="font-mono">{{ blob.landing.folder }}</span>{% if blob.landing.detail %} · {{ blob.landing.detail }}{% endif %}{% else %}<span class="chip ex">{{ blob.landing.detail }}</span>{% endif %}</span>{% endif %}
@@ -49,7 +49,7 @@
   </section>
   </div>
   <div class="sgrp" id="adf">
-    <div class="sech"><div><span class="num">02</span><h2 style="font-size:18px">Azure Data Factory</h2><p>Identifies the factory the ADF package is built for. XODUS does not sign in to Data Factory: the factory owner takes the package from GitHub, so the service principal below stays empty.</p></div></div>
+    <div class="sech"><div><span class="num">02</span><h2 style="font-size:18px">Azure Data Factory</h2><p>Identifies the factory the ADF package is built for. Data Migration does not sign in to Data Factory: the factory owner takes the package from GitHub, so the service principal below stays empty.</p></div></div>
   <form action="/api/azure/connection" method="POST" class="card"><fieldset {% if not can_edit_azure %}disabled{% endif %} style="border:0;margin:0;padding:0;min-width:0">
     <h3>Factory</h3>
     <div class="two">
@@ -64,7 +64,7 @@
       <div class="field"><label for="a-env">Secret environment variable</label><input id="a-env" class="input" name="secret_env_var" value="{{ cfg.secret_env_var|default(default_secret_env) }}" pattern="AZURE_[A-Z0-9_]+" required>
         <span class="fh">Name only, starting with AZURE_. Put the secret value in the server's .env, never here.</span></div>
       </div>
-      <p class="fh">Only needed if XODUS were to sign in to the factory itself. The secret is never typed here; it is read from the named server environment variable. Client secret: <strong>{{ 'Present' if cfg and cfg.secret_present else 'Missing' }}</strong> on the server.</p>
+      <p class="fh">Only needed if Data Migration were to sign in to the factory itself. The secret is never typed here; it is read from the named server environment variable. Client secret: <strong>{{ 'Present' if cfg and cfg.secret_present else 'Missing' }}</strong> on the server.</p>
     </details>
     <button type="submit" class="btn p sm" style="margin-top:10px">Save settings</button>
   </fieldset></form>
@@ -98,15 +98,15 @@
   </section>
 
   <section class="card" id="live" data-testid="live-target">
-    <h3 style="margin-top:0">Live database (Simplicity) <span class="chip {{ 'ok' if live.status == 'CONNECTED' else 'ex' }}">{{ live.status|default('Not set up') }}</span></h3>
-    <p class="fh">The database with the live target tables that validated batches are promoted into. XODUS only reads it (the table and column list for the deployment check, and counts after a promotion); Data Factory writes to it with its managed identity. XODUS never creates or changes the live tables.</p>
+    <h3 style="margin-top:0">Live database (Target) <span class="chip {{ 'ok' if live.status == 'CONNECTED' else 'ex' }}">{{ live.status|default('Not set up') }}</span></h3>
+    <p class="fh">The database with the live target tables that validated batches are promoted into. Data Migration only reads it (the table and column list for the deployment check, and counts after a promotion); Data Factory writes to it with its managed identity. Data Migration never creates or changes the live tables.</p>
     {% if live %}<p class="fh">Password <span class="font-mono">{{ live.password_env_var }}</span>: <strong>{{ 'present on the server' if live.password_present else 'missing on the server' }}</strong> · user <strong>{{ live.username_effective or 'not set' }}</strong>{% if live.checked_utc %} · last tested {{ live.checked_utc[:19] }}: {{ live.check_detail }}{% endif %}</p>{% endif %}
     <form action="/api/live-target" method="POST"><fieldset {% if not can_edit_azure %}disabled{% endif %} style="border:0;margin:0;padding:0;min-width:0">
       <div class="fgrid">
         <div class="field"><label for="l-srv">Server</label><input id="l-srv" class="input" name="server" value="{{ live.server|default(sqlt.server|default('')) }}" placeholder="myserver.database.windows.net" required></div>
-        <div class="field"><label for="l-db">Database</label><input id="l-db" class="input" name="database_name" value="{{ live.database_name|default('Simplicity') }}" required></div>
+        <div class="field"><label for="l-db">Database</label><input id="l-db" class="input" name="database_name" value="{{ live.database_name|default('Target') }}" required></div>
         <div class="field"><label for="l-usr">User name</label><input id="l-usr" class="input" name="username" value="{{ live.username|default('') }}" autocomplete="off" placeholder="blank = SQL_TARGET_USERNAME from .env"></div>
-        <div class="field"><label for="l-sch">Live schema</label><input id="l-sch" class="input" name="schema_name" value="{{ live.schema_name|default('simplicity') }}" required></div>
+        <div class="field"><label for="l-sch">Live schema</label><input id="l-sch" class="input" name="schema_name" value="{{ live.schema_name|default('target') }}" required></div>
         <div class="field"><label for="l-env">Password environment variable</label><input id="l-env" class="input" name="password_env_var" value="{{ live.password_env_var|default(sqlt_default_env) }}" pattern="SQL_[A-Z0-9_]+" required><span class="fh">Name only; the password stays in the server's .env.</span></div>
       </div>
       <button type="submit" class="btn p sm" style="margin-top:10px">Save live database settings</button>

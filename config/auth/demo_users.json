@@ -2,7 +2,7 @@
   "demo_mode": true,
   "users": [
     {
-      "email": "jeeva@simplicitywealth.com",
+      "email": "jeeva@targetfirm.com",
       "name": "Jeeva S.",
       "default_role": "Platform Admin",
       "can_load_demo": true,
@@ -11,7 +11,7 @@
       ]
     },
     {
-      "email": "analyst.demo@simplicitywealth.com",
+      "email": "analyst.demo@targetfirm.com",
       "name": "Demo Analyst",
       "default_role": "Migration Analyst",
       "roles": [
@@ -19,7 +19,7 @@
       ]
     },
     {
-      "email": "user.demo@simplicitywealth.com",
+      "email": "user.demo@targetfirm.com",
       "name": "Demo User",
       "default_role": "Migration Analyst",
       "roles": [
@@ -28,7 +28,7 @@
       ]
     },
     {
-      "email": "sme.demo@simplicitywealth.com",
+      "email": "sme.demo@targetfirm.com",
       "name": "Demo SME",
       "default_role": "Domain SME",
       "roles": [
@@ -38,7 +38,7 @@
       ]
     },
     {
-      "email": "validator.demo@simplicitywealth.com",
+      "email": "validator.demo@targetfirm.com",
       "name": "Demo Validator",
       "default_role": "Validation Specialist",
       "roles": [
@@ -46,7 +46,7 @@
       ]
     },
     {
-      "email": "owner.demo@simplicitywealth.com",
+      "email": "owner.demo@targetfirm.com",
       "name": "Demo Owner",
       "default_role": "Platform Admin",
       "roles": [
@@ -54,7 +54,7 @@
       ]
     },
     {
-      "email": "admin2.demo@simplicitywealth.com",
+      "email": "admin2.demo@targetfirm.com",
       "name": "Demo Admin Two",
       "default_role": "Platform Admin",
       "roles": [

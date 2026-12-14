@@ -3,26 +3,26 @@
 # target system. It does NOT define canonical-to-target mapping; that lives in
 # the confirmed target model (inferred from the target service) and the target_mappings table.
 #
-# v1.1.0 (2026-11-02): extended from the CoreCap (Amplify) data dictionary and the Orion Master Client List and
+# v1.1.0 (2026-11-02): extended from the Legacy (Amplify) data dictionary and the Orion Master Client List and
 # SPARC target layouts. Source-to-canonical required fields are unchanged except that REP_CODE is optional on
 # Account and Household (2.6% null at source; Households carry an advisor, not a rep code). Fields the targets need
 # but the source cannot always supply are nullable here and carry `required_for_targets`, to be enforced when
 # canonical-to-target mapping starts. `sensitive` marks personal data that must never appear in lineage or previews.
 # v1.2.0 (2026-11-11): Advisor and AccountRole added (canonical model v2, phase 2); field names as in platform_knowledge/canonical_model_v2.yaml.
-# v1.3.0 (2026-11-13): CoreCap to Simplicity (Orion MCL and SPARC) spec: Household head and trust fields, Account fee and flow fields,
+# v1.3.0 (2026-11-13): Legacy to Target (Orion MCL and SPARC) spec: Household head and trust fields, Account fee and flow fields,
 #   and the Model, ModelWeight, AccountModel and AccountGainLoss entities for SPARC. All new fields are nullable: no source or target requires them for Orion.
 # v1.4.0 (2026-11-13): AccountAllocation (Account_Targets: the model or the securities an account targets) replaces AccountModel; Model and ModelWeight carry the drift fields.
 # v1.5.0 (2026-11-13): Strategy (Strategies: the investment strategies and SMAs a firm offers) and AccountSleeve (Account_Sleeves: the part of an account run under a strategy).
 # v1.6.0 (2026-11-16): AccountPerformance (Performance_Account: one row per account and period, with contributions and distributions).
 # SEED VALUES: keys/types still need business owner confirmation before being treated as final.
 schema_version: 1
-firm_id: SIMPLICITY
-firm_name: Simplicity
+firm_id: TARGET
+firm_name: Target
 config_version: "1.6.0"
 scope_direction: source_to_canonical
-canonical_contract_ref: Simplicity-MCL-v1
+canonical_contract_ref: Target-MCL-v1
 target_system:
-  name: Simplicity
+  name: Target
   kind: WEALTH_PLATFORM
   load_strategy: CURATED_FILE_OUTPUT
 entities:
@@ -88,7 +88,7 @@ entities:
       - {name: HEAD_TAX_ID, type: string, nullable: true, sensitive: true, description: "SSN or tax id of the household head (Household_Contacts.TaxId, HouseholdOrder 1). Never shown in lineage or previews."}
       - {name: HEAD_DATE_OF_BIRTH, type: date, nullable: true, sensitive: true, description: "Date of birth of the household head (Household_Contacts.DateOfBirth, HouseholdOrder 1)."}
       - {name: TRUST_NAME, type: string, nullable: true, description: "Business or trust name, only for a household whose contact first name contains Trust (SPARC)."}
-      - {name: TRUST_DATE, type: date, nullable: true, description: "Trust date, same trust condition (SPARC). The spec takes it from DateOfBirth, which looks wrong; confirm with Simplicity."}
+      - {name: TRUST_DATE, type: date, nullable: true, description: "Trust date, same trust condition (SPARC). The spec takes it from DateOfBirth, which looks wrong; confirm with Target."}
       - {name: TRUST_EIN, type: string, nullable: true, sensitive: true, description: "Business or trust EIN, same trust condition (SPARC; Household_Contacts.TaxId)."}
   Advisor:
     grain: One advisor (the representative on households and accounts)

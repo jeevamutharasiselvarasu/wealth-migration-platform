@@ -1,4 +1,4 @@
-/* Xodus unified theme, loaded last. Moves Data Migration onto the lighter suite look and sets one scale for
+/* Data Migration unified theme, loaded last. Moves Data Migration onto the lighter suite look and sets one scale for
    radius, type, chips, callouts, tables, buttons and the assistant, so every page and element follows the same rules.
    Everything is driven by the tokens in suite.css (colours, --r-sm/--r-md/--r-lg, --mono), so the dark theme follows too. */
 

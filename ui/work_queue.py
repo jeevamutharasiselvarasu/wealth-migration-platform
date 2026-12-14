@@ -24,7 +24,7 @@ def build_queue(role: str, c: Dict[str, Any]) -> List[Dict[str, Any]]:
     if not configured and role in SETUP_ROLES:
         add("Set up the migration", "/migration-setup", "Choose the entities in scope and register knowledge.")
     if configured and not c.get("files_total") and role in DISCOVERY_ROLES:
-        add("Add source files", "/entity-sample-files", "Upload CoreCap files or load the demo data set.")
+        add("Add source files", "/entity-sample-files", "Upload Legacy files or load the demo data set.")
     if c.get("files_pending") and role in SCOPE_REVIEW_ROLES:
         n = c["files_pending"]
         add(f"Confirm {_plural(n, 'source file')}", "/entity-sample-files", "Review the inferred entity for each file.", n)

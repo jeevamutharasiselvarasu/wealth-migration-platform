@@ -45,7 +45,7 @@
       <p class="fh">Vocabularies, canonical contract and domain notes shared by every migration. Kept apart from each firm's own knowledge.</p>
       <a class="btn p sm" href="/platform-knowledge">Open platform knowledge →</a></section>
     <section class="card hcard"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><h3 style="margin:0">Azure storage &amp; factory</h3><span class="pill {{ 'approved' if azure_status == 'connected' else 'review' }}">{{ azure_status|title }}</span></div>
-      <p class="fh">The Blob storage (raw, stage, curated) the pipeline works in and the factory the package is built for. XODUS does not sign in to Data Factory.</p>
+      <p class="fh">The Blob storage (raw, stage, curated) the pipeline works in and the factory the package is built for. Data Migration does not sign in to Data Factory.</p>
       {% if platform_only %}<a class="btn p sm" href="/azure-setup#storage">Open Azure connection →</a>{% else %}<span class="fh" data-testid="set-by-admin">Set up by the Platform Admin.</span>{% endif %}</section>
     <section class="card hcard"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px"><h3 style="margin:0">Target database (Azure SQL)</h3><span class="pill {{ 'approved' if sql_status == 'connected' else 'review' }}">{{ sql_status|title }}</span></div>
       <p class="fh">Read-only check of the Azure SQL schema and tables the pipeline loads into. A person runs the create scripts.</p>

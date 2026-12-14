@@ -1,7 +1,7 @@
 {# Stage 10 for a stable-pipeline package: the promotion gate and the promotion of the signed-off batch into the live tables. #}
 <section class="card" id="promotion" data-testid="promotion">
-  <h3 style="font-size:16px">Promote to live <span class="font-mono text-[10px] font-normal text-sky-800">PL_XODUS_PROMOTE · GATED</span></h3>
-  <p class="mt-1 max-w-3xl text-xs text-[#5A6A88]">After the sign-off above, XODUS records the batch's mirror row counts in the promotion gate. The promotion pipeline checks that gate first and stops if the mirror changed since the sign-off; then it copies the mirror to Simplicity and merges it into the live tables in one transaction (all or nothing).</p>
+  <h3 style="font-size:16px">Promote to live <span class="font-mono text-[10px] font-normal text-sky-800">PL_DM_PROMOTE · GATED</span></h3>
+  <p class="mt-1 max-w-3xl text-xs text-[#5A6A88]">After the sign-off above, Data Migration records the batch's mirror row counts in the promotion gate. The promotion pipeline checks that gate first and stops if the mirror changed since the sign-off; then it copies the mirror to Target and merges it into the live tables in one transaction (all or nothing).</p>
   {% set run = dp.run %}{% set gate = dp.gate %}
   {% if not run %}<p class="fh">No batch has run yet (stage 09).</p>
   {% else %}
@@ -27,7 +27,7 @@
   <p class="fh">Promoted {{ gate.promotion.logged_utc[:19] }} (run {{ gate.promotion.run_id }}).</p>
   {% endif %}
   <div class="mt-3" id="live-validation" data-testid="live-validation">
-    <h4 style="font-size:14px">Live validation <span class="font-mono text-[10px] font-normal text-sky-800">SIMPLICITY · READ-ONLY</span></h4>
+    <h4 style="font-size:14px">Live validation <span class="font-mono text-[10px] font-normal text-sky-800">TARGET · READ-ONLY</span></h4>
     <p class="fh">After the promotion, checks what landed in the live tables: every signed-off row is there, live keys are unique, required columns are not empty. Separate from the target validation above, which checks the mirror before anything is promoted.</p>
     {% set promoted_ok = dp.promote_run and dp.promote_run.status == 'SUCCEEDED' and dp.promote_run.batch_id == run.batch_id %}
     {% if can_run_validation %}<form action="/api/live-validation/run" method="post"><fieldset {% if not promoted_ok %}disabled{% endif %} style="border:0;margin:0;padding:0;min-width:0"><button class="btn p sm" data-testid="run-live-validation">Run live validation</button>{% if not promoted_ok %}<span class="fh"> Available after the batch is promoted.</span>{% endif %}</fieldset></form>

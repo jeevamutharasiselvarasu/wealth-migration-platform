@@ -7,7 +7,7 @@ import yaml
 from control_plane.services import canonical_model as cm
 from control_plane.services import code_mappings as cmap
 from control_plane.services import target_validation as tv
-from tests.test_xodus_pipelines import build
+from tests.test_dm_pipelines import build
 from ui.role_policy import allowed_roles_for, admin_may_view
 
 
@@ -116,44 +116,44 @@ def test_a_code_must_belong_to_its_set(conn, model):
 
 
 def test_target_code_values_per_target_system(conn, model):
-    assert cmap.save_crosswalk(conn, "Simplicity", model, "registration_type", {"IRA_ROLLOVER": "Rollover IRA", "IRA_ROTH": ""}, "Admin") == 1
-    assert cmap.target_map(conn, "Simplicity") == [{"code_set": "registration_type", "canonical_code": "IRA_ROLLOVER", "target_value": "Rollover IRA"}]
+    assert cmap.save_crosswalk(conn, "Target", model, "registration_type", {"IRA_ROLLOVER": "Rollover IRA", "IRA_ROTH": ""}, "Admin") == 1
+    assert cmap.target_map(conn, "Target") == [{"code_set": "registration_type", "canonical_code": "IRA_ROLLOVER", "target_value": "Rollover IRA"}]
     assert cmap.target_map(conn, "Other") == []
-    cmap.save_crosswalk(conn, "Simplicity", model, "registration_type", {"IRA_ROLLOVER": ""}, "Admin")  # blank removes: the code passes through
-    assert cmap.target_map(conn, "Simplicity") == []
+    cmap.save_crosswalk(conn, "Target", model, "registration_type", {"IRA_ROLLOVER": ""}, "Admin")  # blank removes: the code passes through
+    assert cmap.target_map(conn, "Target") == []
     with pytest.raises(ValueError, match="not a code of"):
-        cmap.save_crosswalk(conn, "Simplicity", model, "registration_type", {"SCHWAB": "x"}, "Admin")
+        cmap.save_crosswalk(conn, "Target", model, "registration_type", {"SCHWAB": "x"}, "Admin")
 
 
 CODES = {"coded": {"Account": {"CUSTODIAN_CODE": "custodian", "REG_TYPE": "registration_type"}},
          "source_map": [{"code_set": "custodian", "source_value": "CHARLES SCHWAB", "canonical_code": "SCHWAB"}],
-         "target_map": [{"code_set": "custodian", "canonical_code": "SCHWAB", "target_value": "Schwab"}], "target_system": "Simplicity", "model_version": "2.0.0"}
+         "target_map": [{"code_set": "custodian", "canonical_code": "SCHWAB", "target_value": "Schwab"}], "target_system": "Target", "model_version": "2.0.0"}
 
 
 def test_generated_sql_reads_the_code_maps_as_data():
     pkg = build(codes=CODES)
-    sql = pkg["files"]["sql/xodus_mig00a1a6577b.sql"]
-    assert "CREATE TABLE [xodus_ref].[code_map]" in sql and "CREATE TABLE [xodus_ref].[target_code_map]" in sql
+    sql = pkg["files"]["sql/dm_mig00a1a6577b.sql"]
+    assert "CREATE TABLE [dm_ref].[code_map]" in sql and "CREATE TABLE [dm_ref].[target_code_map]" in sql
     # the derived CUSTODIAN_CODE is translated after it is built; REG_TYPE is not filled in this migration, so it is left alone
-    assert ("UPDATE c SET c.[CUSTODIAN_CODE] = m.[canonical_code] FROM [xodus_canon].[mig00a1a6577b_Account] AS c JOIN [xodus_ref].[code_map] AS m "
+    assert ("UPDATE c SET c.[CUSTODIAN_CODE] = m.[canonical_code] FROM [dm_canon].[mig00a1a6577b_Account] AS c JOIN [dm_ref].[code_map] AS m "
             "ON m.[migration_slug] = N'mig00a1a6577b' AND m.[code_set] = N'custodian' AND m.[source_value] = UPPER(LTRIM(RTRIM(c.[CUSTODIAN_CODE])));") in sql
     assert "c.[REG_TYPE] = m." not in sql
-    assert "t.[target_system] = N'Simplicity' AND t.[code_set] = N'custodian' AND t.[canonical_code] = s.[CUSTODIAN_CODE]), s.[CUSTODIAN_CODE]) AS [CUSTODIAN]" in sql
-    assert "INSERT INTO [xodus_ref].[code_map] (migration_slug, code_set, source_value, canonical_code) VALUES (N'mig00a1a6577b', N'custodian', N'CHARLES SCHWAB', N'SCHWAB');" in sql
-    assert "DELETE FROM [xodus_ref].[target_code_map] WHERE target_system = N'Simplicity';" in sql
+    assert "t.[target_system] = N'Target' AND t.[code_set] = N'custodian' AND t.[canonical_code] = s.[CUSTODIAN_CODE]), s.[CUSTODIAN_CODE]) AS [CUSTODIAN]" in sql
+    assert "INSERT INTO [dm_ref].[code_map] (migration_slug, code_set, source_value, canonical_code) VALUES (N'mig00a1a6577b', N'custodian', N'CHARLES SCHWAB', N'SCHWAB');" in sql
+    assert "DELETE FROM [dm_ref].[target_code_map] WHERE target_system = N'Target';" in sql
     assert pkg["manifest"]["codeSets"]["coded"] == {"Account": {"CUSTODIAN_CODE": "custodian"}}
     # a new approved value changes the data rows and the version, never the pipelines
     more = dict(CODES, source_map=CODES["source_map"] + [{"code_set": "custodian", "source_value": "SCHW", "canonical_code": "SCHWAB"}])
     other = build(codes=more)
-    assert other["version"] != pkg["version"] and other["files"]["pipeline/PL_XODUS_Run.json"] == pkg["files"]["pipeline/PL_XODUS_Run.json"]
+    assert other["version"] != pkg["version"] and other["files"]["pipeline/PL_DM_Run.json"] == pkg["files"]["pipeline/PL_DM_Run.json"]
 
 
 def test_without_code_maps_the_package_is_unchanged():
-    assert "xodus_ref].[code_map] WHERE" not in build()["files"]["sql/xodus_mig00a1a6577b.sql"] and build()["manifest"]["codeSets"] is None
+    assert "dm_ref].[code_map] WHERE" not in build()["files"]["sql/dm_mig00a1a6577b.sql"] and build()["manifest"]["codeSets"] is None
 
 
 def test_conformance_check_names_rows_by_their_source_key():
-    plan = tv.build_plan(schema="xodus_mirror", staging_schema="xodus_canon", entities={"Account": {
+    plan = tv.build_plan(schema="dm_mirror", staging_schema="dm_canon", entities={"Account": {
         "staging_table": "s_Account", "expected_rows": None, "key": "ACCT_NUM", "tables": {}, "code_sets": {"REG_TYPE": ["IRA_ROTH", "INDIVIDUAL"]}}})
     p = next(x for x in plan if x["check"] == "VALUES_IN_CODE_SET")
     assert p["field"] == "REG_TYPE" and "NOT IN (N'INDIVIDUAL', N'IRA_ROTH')" in p["sql"] and "CAST([ACCT_NUM] AS nvarchar(400))" in p["keys_sql"]

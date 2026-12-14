@@ -19,7 +19,7 @@ def database_url() -> str:
 
 
 def database_kind() -> str:
-    """sqlite (no DATABASE_URL), mssql (Azure SQL: the XODUS database, schema xodus_app) or postgresql."""
+    """sqlite (no DATABASE_URL), mssql (Azure SQL: the Data Migration database, schema dm_app) or postgresql."""
     url = database_url()
     if not url:
         return "sqlite"

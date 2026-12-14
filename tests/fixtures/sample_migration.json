@@ -1,8 +1,8 @@
 {
   "migration_setup": {
-    "migration_name": "CoreCap to Simplicity - Wealth Migration Demo",
-    "target_system": "Simplicity",
-    "canonical_version": "Simplicity-MCL-v1",
+    "migration_name": "Legacy to Target - Wealth Migration Demo",
+    "target_system": "Target",
+    "canonical_version": "Target-MCL-v1",
     "target_owner": "Demo Data Steward",
     "azure_tenant_id": "",
     "azure_subscription_id": "",
@@ -13,16 +13,16 @@
     "knowledge_schema_ref": "platform_knowledge/canonical_contract.md",
     "knowledge_rules_ref": "platform_knowledge/source_mapping_notes.md",
     "knowledge_sme": "Demo Data Steward",
-    "relationship_notes": "CoreCap account records may reference clients and households. Household membership and account association extracts are candidate relationship evidence only; validate keys and cardinality before approval.",
+    "relationship_notes": "Legacy account records may reference clients and households. Household membership and account association extracts are candidate relationship evidence only; validate keys and cardinality before approval.",
     "source_acquisition": "SAMPLE_FILES",
-    "source_details": "CoreCap synthetic sample files (tests/fixtures/source_files/*.csv)",
+    "source_details": "Legacy synthetic sample files (tests/fixtures/source_files/*.csv)",
     "entities": [
       "Account",
       "Household",
       "Client"
     ],
     "configuration_status": "DEMO_PRELOADED",
-    "source_firm": "CoreCap"
+    "source_firm": "Legacy"
   },
   "source_files": [
     {

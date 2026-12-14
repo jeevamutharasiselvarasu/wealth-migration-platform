@@ -1,7 +1,7 @@
-"""Publishing through pull requests (option b): XODUS pushes the package to its own branch, opens a pull request into the configured
-branch, shows its state, and merges it when a person approves it in XODUS (the approver is recorded; the merge commit names them).
+"""Publishing through pull requests (option b): Data Migration pushes the package to its own branch, opens a pull request into the configured
+branch, shows its state, and merges it when a person approves it in Data Migration (the approver is recorded; the merge commit names them).
 
-Never forces the configured branch, never deletes, never rebases. Only branches named xodus/<migration>-<version> are written.
+Never forces the configured branch, never deletes, never rebases. Only branches named dm/<migration>-<version> are written.
 """
 import json
 import re
@@ -13,9 +13,9 @@ import httpx
 
 from control_plane.services.git_connection import BRANCH, _default_http, _headers, _now, _repo_url, _unreachable, get_config, layout
 
-# Files the earlier XODUS package format generated (one pipeline per migration, staging datasets, the ready trigger). They do not belong
+# Files the earlier Data Migration package format generated (one pipeline per migration, staging datasets, the ready trigger). They do not belong
 # with the stable pipelines and can block publishing in Data Factory, so the pull request removes them; nothing else is ever deleted.
-LEGACY = ("pipeline/PL_XODUS_MIG_*.json", "dataset/DS_Staging_*.json", "dataset/DS_StagingSql_*.json", "trigger/TR_XODUS_Curated_Ready.json")
+LEGACY = ("pipeline/PL_DM_MIG_*.json", "dataset/DS_Staging_*.json", "dataset/DS_StagingSql_*.json", "trigger/TR_DM_Curated_Ready.json")
 
 _DDL = """
 CREATE TABLE IF NOT EXISTS git_pull_requests (
@@ -54,7 +54,7 @@ def _caller(cfg: Dict[str, Any], http: Callable[..., httpx.Response]):
 
 
 def branch_name(migration_id: str, version: str) -> str:
-    name = "xodus/" + re.sub(r"[^a-z0-9-]", "", migration_id.lower()) + "-" + re.sub(r"[^a-z0-9]", "", version.lower())[:16]
+    name = "dm/" + re.sub(r"[^a-z0-9-]", "", migration_id.lower()) + "-" + re.sub(r"[^a-z0-9]", "", version.lower())[:16]
     if not BRANCH.match(name):
         raise ValueError("Could not name the branch safely.")
     return name
@@ -62,7 +62,7 @@ def branch_name(migration_id: str, version: str) -> str:
 
 def open_pull_request(conn: sqlite3.Connection, actor: str, migration_id: str, package_files: Dict[str, str], version: str, artifact_id: str,
                       body: str, http: Callable[..., httpx.Response] = _default_http) -> Dict[str, Any]:
-    """Commit the package to xodus/<migration>-<version> (made from the configured branch) and open a pull request into that branch."""
+    """Commit the package to dm/<migration>-<version> (made from the configured branch) and open a pull request into that branch."""
     ensure_table(conn)
     cfg = get_config(conn)
     if not cfg:
@@ -87,14 +87,14 @@ def open_pull_request(conn: sqlite3.Connection, actor: str, migration_id: str, p
                          and n["path"] not in files and any(fnmatch(n["path"][len(root):], pat) for pat in LEGACY))
         entries += [{"path": p, "mode": "100644", "type": "blob", "sha": None} for p in removed]
         if removed:
-            body += "\n\nRemoves files of the earlier XODUS package format:\n" + "\n".join(f"- {p}" for p in removed)
+            body += "\n\nRemoves files of the earlier Data Migration package format:\n" + "\n".join(f"- {p}" for p in removed)
         tree = call("POST", "/git/trees", json={"base_tree": base_tree, "tree": entries})["sha"]
-        commit = call("POST", "/git/commits", json={"message": f"XODUS package {version} for {migration_id}", "tree": tree, "parents": [head]})
+        commit = call("POST", "/git/commits", json={"message": f"Data Migration package {version} for {migration_id}", "tree": tree, "parents": [head]})
         if call("GET", f"/git/ref/heads/{branch}", ok=(200, 404)).get("object"):
-            call("PATCH", f"/git/refs/heads/{branch}", json={"sha": commit["sha"], "force": True})  # XODUS's own branch for this version only
+            call("PATCH", f"/git/refs/heads/{branch}", json={"sha": commit["sha"], "force": True})  # Data Migration's own branch for this version only
         else:
             call("POST", "/git/refs", json={"ref": f"refs/heads/{branch}", "sha": commit["sha"]})
-        pr = call("POST", "/pulls", json={"title": f"XODUS {migration_id}: data-plane package {version}", "head": branch, "base": cfg["branch"], "body": body})
+        pr = call("POST", "/pulls", json={"title": f"Data Migration {migration_id}: data-plane package {version}", "head": branch, "base": cfg["branch"], "body": body})
     except httpx.HTTPError as exc:
         raise ValueError(_unreachable(exc))
     rec = {"number": pr["number"], "repository": cfg["repository"], "migration_id": migration_id, "artifact_id": artifact_id, "package_version": version,
@@ -117,12 +117,12 @@ def list_for(conn: sqlite3.Connection, migration_id: str) -> List[Dict[str, Any]
 
 
 def refresh(conn: sqlite3.Connection, number: int, http: Callable[..., httpx.Response] = _default_http) -> Dict[str, Any]:
-    """GitHub's current view of a pull request opened by XODUS: open, merged or closed, whether it can be merged, and its reviews."""
+    """GitHub's current view of a pull request opened by Data Migration: open, merged or closed, whether it can be merged, and its reviews."""
     ensure_table(conn)
     cfg = get_config(conn)
     row = conn.execute("SELECT * FROM git_pull_requests WHERE repository = ? AND number = ?", (cfg["repository"], int(number))).fetchone() if cfg else None
     if not row:
-        raise ValueError("That pull request is not one XODUS opened.")
+        raise ValueError("That pull request is not one Data Migration opened.")
     try:
         call = _caller(cfg, http)
         pr = call("GET", f"/pulls/{int(number)}")
@@ -132,7 +132,7 @@ def refresh(conn: sqlite3.Connection, number: int, http: Callable[..., httpx.Res
     state = "MERGED" if pr.get("merged") else str(pr.get("state", "")).upper()
     detail = {"mergeable": pr.get("mergeable"), "mergeable_state": pr.get("mergeable_state"), "changed_files": pr.get("changed_files"),
               "reviews": [{"user": (r.get("user") or {}).get("login"), "state": r.get("state")} for r in reviews][-5:]}
-    merged_by = ("GitHub: " + str((pr.get("merged_by") or {}).get("login") or "unknown")) if pr.get("merged") else None  # merged outside XODUS
+    merged_by = ("GitHub: " + str((pr.get("merged_by") or {}).get("login") or "unknown")) if pr.get("merged") else None  # merged outside Data Migration
     conn.execute("UPDATE git_pull_requests SET state = ?, checked_utc = ?, detail = ?, merge_sha = COALESCE(merge_sha, ?), approved_by = COALESCE(approved_by, ?), "
                  "merged_utc = COALESCE(merged_utc, ?) WHERE repository = ? AND number = ?",
                  (state, _now(), json.dumps(detail), pr.get("merge_commit_sha") if pr.get("merged") else None, merged_by,
@@ -141,15 +141,15 @@ def refresh(conn: sqlite3.Connection, number: int, http: Callable[..., httpx.Res
 
 
 def merge(conn: sqlite3.Connection, number: int, actor: str, http: Callable[..., httpx.Response] = _default_http) -> Dict[str, Any]:
-    """Option b: the approver is recorded in XODUS and the platform merges on their behalf (a normal merge commit naming them)."""
+    """Option b: the approver is recorded in Data Migration and the platform merges on their behalf (a normal merge commit naming them)."""
     current = refresh(conn, number, http)
     if current["state"] != "OPEN":
         raise ValueError(f"Pull request #{number} is {current['state'].lower()}, not open.")
     cfg = get_config(conn)
     try:
         res = _caller(cfg, http)("PUT", f"/pulls/{int(number)}/merge", json={
-            "merge_method": "merge", "commit_title": f"Merge XODUS package (pull request #{int(number)})",
-            "commit_message": f"Approved in XODUS by {actor}."})
+            "merge_method": "merge", "commit_title": f"Merge Data Migration package (pull request #{int(number)})",
+            "commit_message": f"Approved in Data Migration by {actor}."})
     except httpx.HTTPError as exc:
         raise ValueError(_unreachable(exc))
     conn.execute("UPDATE git_pull_requests SET state = 'MERGED', approved_by = ?, merged_utc = ?, merge_sha = ? WHERE repository = ? AND number = ?",

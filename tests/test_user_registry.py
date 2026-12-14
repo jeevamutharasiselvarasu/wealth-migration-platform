@@ -37,15 +37,15 @@ def test_registration_rules_pending_by_default_and_bootstrap_admin():
     with pytest.raises(ValueError):
         ur.register(c, "Demo Person", "demo@x.co", PW, {"demo@x.co"})  # reserved demo email
     e = _conn()
-    demo = {"jeeva@simplicitywealth.com"}
+    demo = {"jeeva@targetfirm.com"}
     with pytest.raises(ValueError):
-        ur.register(e, "Jeeva S", "jeeva@simplicitywealth.com", PW, demo)  # reserved when no bootstrap email names it
+        ur.register(e, "Jeeva S", "jeeva@targetfirm.com", PW, demo)  # reserved when no bootstrap email names it
     with pytest.raises(ValueError):
-        ur.register(e, "Jeeva S", "jeeva@simplicitywealth.com", PW, demo, bootstrap_admin_email="owner@example.com")  # a different bootstrap email does not unlock it
-    assert ur.register(e, "Jeeva S", "Jeeva@SimplicityWealth.com", PW, demo, bootstrap_admin_email="jeeva@simplicitywealth.com") == {"status": "ACTIVE", "bootstrap": True}
-    assert ur.verify(e, "jeeva@simplicitywealth.com", PW)["user"]["roles"] == ["Platform Admin"]
+        ur.register(e, "Jeeva S", "jeeva@targetfirm.com", PW, demo, bootstrap_admin_email="owner@example.com")  # a different bootstrap email does not unlock it
+    assert ur.register(e, "Jeeva S", "Jeeva@TargetFirm.com", PW, demo, bootstrap_admin_email="jeeva@targetfirm.com") == {"status": "ACTIVE", "bootstrap": True}
+    assert ur.verify(e, "jeeva@targetfirm.com", PW)["user"]["roles"] == ["Platform Admin"]
     with pytest.raises(ValueError):
-        ur.register(e, "Other", "other-demo@simplicitywealth.com", PW, demo | {"other-demo@simplicitywealth.com"}, bootstrap_admin_email="jeeva@simplicitywealth.com")  # only that one email
+        ur.register(e, "Other", "other-demo@targetfirm.com", PW, demo | {"other-demo@targetfirm.com"}, bootstrap_admin_email="jeeva@targetfirm.com")  # only that one email
     d = _conn()
     assert ur.register(d, "Someone", "someone@example.com", PW, set(), bootstrap_admin_email="owner@example.com")["status"] == "PENDING"  # env set: first user is NOT admin
     assert ur.register(d, "Owner", "owner@example.com", PW, set(), bootstrap_admin_email="owner@example.com")["status"] == "ACTIVE"
@@ -90,7 +90,7 @@ def test_registration_and_approval_flow_through_the_real_routes(tmp_path, monkey
     import ui.app as app_module
     import ui.state as state_module
     from ui.state import WorkspaceStateStore
-    monkeypatch.delenv("XODUS_BOOTSTRAP_ADMIN_EMAIL", raising=False)
+    monkeypatch.delenv("DM_BOOTSTRAP_ADMIN_EMAIL", raising=False)
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "u.db")
     monkeypatch.setattr(state_module, "SOURCE_UPLOAD_ROOT", tmp_path / "uploads")
     monkeypatch.setattr(app_module, "state_store", WorkspaceStateStore())
@@ -153,22 +153,22 @@ def test_demo_email_without_a_host_hash_signs_in_through_the_registry_when_named
     from control_plane import db
     from ui.auth import SessionManager
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "u.db")
-    monkeypatch.setenv("XODUS_BOOTSTRAP_ADMIN_EMAIL", "jeeva@simplicitywealth.com")
-    monkeypatch.delenv("XODUS_DEMO_PASSWORD_HASHES", raising=False)
+    monkeypatch.setenv("DM_BOOTSTRAP_ADMIN_EMAIL", "jeeva@targetfirm.com")
+    monkeypatch.delenv("DM_DEMO_PASSWORD_HASHES", raising=False)
     monkeypatch.setattr(SessionManager, "DEMO_DIR", tmp_path)
     import json, shutil
     from pathlib import Path
     shutil.copy(Path(__file__).resolve().parents[1] / "config" / "auth" / "demo_users.json", tmp_path / "demo_users.json")  # no password hashes file: nobody has a host hash
     mgr = SessionManager()
-    assert mgr.authorized_users["jeeva@simplicitywealth.com"]["password_sha256"] == ""
-    assert mgr.authenticate("jeeva@simplicitywealth.com", PW, "Platform Admin") is None  # not registered yet
+    assert mgr.authorized_users["jeeva@targetfirm.com"]["password_sha256"] == ""
+    assert mgr.authenticate("jeeva@targetfirm.com", PW, "Platform Admin") is None  # not registered yet
     conn = db.get_db_connection()
-    ur.register(conn, "Jeeva S", "jeeva@simplicitywealth.com", PW, set(mgr.authorized_users), ur.bootstrap_admin_email())
+    ur.register(conn, "Jeeva S", "jeeva@targetfirm.com", PW, set(mgr.authorized_users), ur.bootstrap_admin_email())
     conn.commit()
-    sid = mgr.authenticate("jeeva@simplicitywealth.com", PW, mgr.default_role_for("jeeva@simplicitywealth.com"))
-    assert sid and mgr.active_sessions[sid]["email"] == "jeeva@simplicitywealth.com"
-    assert mgr.assigned_roles("jeeva@simplicitywealth.com") == {"Platform Admin"}
-    assert mgr.authenticate("jeeva@simplicitywealth.com", "wrong-password-1", "Platform Admin") is None
+    sid = mgr.authenticate("jeeva@targetfirm.com", PW, mgr.default_role_for("jeeva@targetfirm.com"))
+    assert sid and mgr.active_sessions[sid]["email"] == "jeeva@targetfirm.com"
+    assert mgr.assigned_roles("jeeva@targetfirm.com") == {"Platform Admin"}
+    assert mgr.authenticate("jeeva@targetfirm.com", "wrong-password-1", "Platform Admin") is None
 
 
 def test_healthz_reports_setup_state_without_emails_or_secrets(tmp_path, monkeypatch):
@@ -176,7 +176,7 @@ def test_healthz_reports_setup_state_without_emails_or_secrets(tmp_path, monkeyp
     import ui.app as app_module
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "h.db")
     monkeypatch.setenv("RENDER_GIT_COMMIT", "abcdef1234567890")
-    monkeypatch.setenv("XODUS_BOOTSTRAP_ADMIN_EMAIL", "jeeva@simplicitywealth.com")
+    monkeypatch.setenv("DM_BOOTSTRAP_ADMIN_EMAIL", "jeeva@targetfirm.com")
     db.init_db()
 
     async def get():
@@ -185,7 +185,7 @@ def test_healthz_reports_setup_state_without_emails_or_secrets(tmp_path, monkeyp
     first = asyncio.run(get())
     assert first.status_code == 200 and first.json()["commit"] == "abcdef1" and first.json()["bootstrap_admin_configured"] is True and first.json()["bootstrap_admin_registered"] is False
     conn = db.get_db_connection()
-    ur.register(conn, "Jeeva S", "jeeva@simplicitywealth.com", PW, set(app_module.session_mgr.authorized_users), ur.bootstrap_admin_email())
+    ur.register(conn, "Jeeva S", "jeeva@targetfirm.com", PW, set(app_module.session_mgr.authorized_users), ur.bootstrap_admin_email())
     conn.commit()
     body = asyncio.run(get()).json()
     assert body["bootstrap_admin_registered"] is True and body["bootstrap_admin_status"] == "ACTIVE" and body["active_admins"] == 1 and body["bootstrap_admin_is_demo_email"] is True

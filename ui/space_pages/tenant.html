@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
-<title>XODUS-AMP Tenant settings</title>
+<title>Data Migration Workbench Tenant settings</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <style>
-/* Xodus suite template. Colour coding follows WealthTech AI Labs: cyan = Deal Room (front), green = Governance (middle), blue = Data Migration (back). */
+/* Data Migration suite template. Colour coding follows WealthTech AI Labs: cyan = Deal Room (front), green = Governance (middle), blue = Data Migration (back). */
 :root{
   --cyan:#08A6D8;--cyan-l:#64D8EF;--green:#27C978;--green-d:#19A861;--blue:#0878C9;--blue-d:#0B5FA5;
   --navy-950:#071523;--navy-900:#0B1F33;--navy-800:#12304B;
@@ -220,7 +220,7 @@ td.r,th.r{text-align:right}
 <main class="wrap page" id="main"></main>
 <div id="saveHost"></div>
 <script>
-/* Xodus suite shared module: role, access, gate state, top bar, meeting assistant. All data is example data. */
+/* Data Migration suite shared module: role, access, gate state, top bar, meeting assistant. All data is example data. */
 (function(){
 'use strict';
 var MEM={};
@@ -273,8 +273,8 @@ function setScenario(n){
  else{gate('M3').st='review';gate('M4').st='running';ST.log=[{sp:'deal',t:'Go / no-go decision signed',w:'Executive sponsor'},{sp:'dm',t:'01 Loader & Inspector approved',w:'Migration Analyst'},{sp:'dm',t:'02 Discovery approved',w:'Migration Analyst'},{sp:'dm',t:'03 Business Rules proposed',w:'Control plane'},{sp:'dm',t:'04 Schema Mapper started',w:'Control plane'}]}
  save()}
 function gate(id){return ST.gates.filter(function(g){return g.id==id})[0]}
-function load(){var j=sget('xodus.state');if(j){try{ST=JSON.parse(j);if(ST&&ST.v===5&&ST.gates&&ST.gates.length==15)return;var keep=ST&&ST.scn}catch(e){}}setScenario(keep||'mid')}
-function save(){sset('xodus.state',JSON.stringify(ST))}
+function load(){var j=sget('dm.state');if(j){try{ST=JSON.parse(j);if(ST&&ST.v===5&&ST.gates&&ST.gates.length==15)return;var keep=ST&&ST.scn}catch(e){}}setScenario(keep||'mid')}
+function save(){sset('dm.state',JSON.stringify(ST))}
 function idx(g){return ST.gates.indexOf(g)}
 function nextOf(g){return ST.gates[idx(g)+1]}
 function blocker(g){for(var i=0;i<idx(g);i++){if(ST.gates[i].st!='approved')return ST.gates[i]}return null}
@@ -292,7 +292,7 @@ function approve(id,role){
   logit(g.sp,g.name+' approved',ROLES[role]);
   if(g.id=='M8'){var m9=gate('M9');m9.st='review';m9.ph='results'}
   else if(g.id=='M9'){var lr=ST.runs[ST.runs.length-1];if(lr)lr.st='accepted'}
-  else{var n=nextOf(g);if(n&&n.st=='queued'){n.st=(n.sp=='dm')?'running':'review';if(g.id=='D4')logit('dm','Data Migration workspace created from the decision','Xodus')}}
+  else{var n=nextOf(g);if(n&&n.st=='queued'){n.st=(n.sp=='dm')?'running':'review';if(g.id=='D4')logit('dm','Data Migration workspace created from the decision','Data Migration')}}
   save();return{ok:true,msg:g.name+' approved.'}}
  logit(g.sp,g.name+' signed by '+ROLES[role],'Waiting for the other approver');save();
  return{ok:true,msg:'Signed. Waiting for the other approver.'}}
@@ -320,7 +320,7 @@ function reviseBundle(role){var m6=gate('M6'),m7=gate('M7'),m8=gate('M8'),m9=gat
  m6.st='running';m6.by=[];m7.st='queued';m7.by=[];[m8,m9].forEach(function(x){x.st='queued';x.ph='none';x.by=[]});
  logit('dm','Back to the control plane. Revising the artifact bundle to v'+ST.bundle.v,ROLES[role]);save();return{ok:true,msg:'Control plane reopened for bundle v'+ST.bundle.v+'.'}}
 function bypass(id){var g=gate(id),b=blocker(g);if(b)return{ok:false,msg:'Blocked. '+b.id+' '+b.name+' is not approved, so '+g.id+' cannot be opened.'};if(g.st=='approved')return{ok:true,msg:g.id+' is already approved, and every gate before it is approved.'};return{ok:true,msg:g.id+' is open. Every gate before it is approved, so its owner can approve it.'}}
-function hitl(){try{var c=JSON.parse(sget('xodus.dm.cfg2')||'null');return c&&c.platform&&c.platform.ai?c.platform.ai.hitlPolicy:'all-gates'}catch(e){return 'all-gates'}}
+function hitl(){try{var c=JSON.parse(sget('dm.dm.cfg2')||'null');return c&&c.platform&&c.platform.ai?c.platform.ai.hitlPolicy:'all-gates'}catch(e){return 'all-gates'}}
 function checks(){
  var out=[],i,bad;
  bad=[];for(i=0;i<ST.gates.length;i++){if(ST.gates[i].st=='approved'&&ST.gates.slice(0,i).some(function(x){return x.st!='approved'}))bad.push(ST.gates[i].id)}
@@ -338,23 +338,23 @@ function checks(){
  return out}
 
 /* ---------- tenant brand: set at deployment, shown across every space, editable by the Platform Admin ---------- */
-var TENANT_DEFAULT={suiteName:'XODUS-AMP',suiteTagline:'M&A integration co-pilot for RIAs',deployedFor:'Simplicity Group',hostname:'migrate.simplicitygroup.com',supportEmail:'migration-support@simplicitygroup.com',footerNote:'Secured via Simplicity UMP identity',productName:'XODUS·AMP',tagline:'Agentic Migration Platform',logoMark:null,logoMarkName:'',wordmark:null,wordmarkName:'',logoBackdrop:'tile',logoInitials:'XA',primary:'#0878C9',accent:'#27C978',shell:'#0B1F33',poweredByVisible:true,vendor:'LatentView Analytics',roleGroups:{EVP:'SG-XODUS-Executives',DT:'SG-XODUS-DealTeam',IL:'SG-XODUS-IMO',MA:'SG-XODUS-MigrationAnalysts',VS:'SG-XODUS-Validators',PA:'SG-XODUS-PlatformAdmins',CR:'SG-XODUS-Compliance'}};
-function tenant(){var o={},k,s={};try{s=JSON.parse(sget('xodus.tenant')||'{}')||{}}catch(e){}
+var TENANT_DEFAULT={suiteName:'Data Migration Workbench',suiteTagline:'M&A integration co-pilot for RIAs',deployedFor:'Target Group',hostname:'migrate.targetgroup.com',supportEmail:'migration-support@targetgroup.com',footerNote:'Secured via Target UMP identity',productName:'Data Migration·AMP',tagline:'Agentic Migration Platform',logoMark:null,logoMarkName:'',wordmark:null,wordmarkName:'',logoBackdrop:'tile',logoInitials:'XA',primary:'#0878C9',accent:'#27C978',shell:'#0B1F33',poweredByVisible:true,vendor:'LatentView Analytics',roleGroups:{EVP:'SG-Data Migration-Executives',DT:'SG-Data Migration-DealTeam',IL:'SG-Data Migration-IMO',MA:'SG-Data Migration-MigrationAnalysts',VS:'SG-Data Migration-Validators',PA:'SG-Data Migration-PlatformAdmins',CR:'SG-Data Migration-Compliance'}};
+function tenant(){var o={},k,s={};try{s=JSON.parse(sget('dm.tenant')||'{}')||{}}catch(e){}
  for(k in TENANT_DEFAULT)o[k]=(s[k]===undefined?TENANT_DEFAULT[k]:s[k]);
  var g={};for(k in TENANT_DEFAULT.roleGroups)g[k]=(o.roleGroups&&o.roleGroups[k])||TENANT_DEFAULT.roleGroups[k];o.roleGroups=g;return o}
 function groupFor(r){return tenant().roleGroups[r]||''}
-function saveTenant(t){sset('xodus.tenant',JSON.stringify(t))}
-function resetTenant(){sset('xodus.tenant','{}')}
+function saveTenant(t){sset('dm.tenant',JSON.stringify(t))}
+function resetTenant(){sset('dm.tenant','{}')}
 function tenantMark(t){var tile=t.logoBackdrop=='tile';
  if(t.logoMark)return '<span class="xmark img'+(tile?' tile':'')+'"><img alt="" src="'+t.logoMark+'"></span>';
  return '<span class="xmark" style="background:linear-gradient(135deg,'+esc(t.primary)+','+esc(t.accent)+')"></span>'}
 
 /* ---------- role, access, theme ---------- */
-function role(){var r=sget('xodus.role');return ROLES[r]?r:'IL'}
-function setRole(r){sset('xodus.role',r)}
+function role(){var r=sget('dm.role');return ROLES[r]?r:'IL'}
+function setRole(r){sset('dm.role',r)}
 function can(sp,r){return ACCESS[sp].indexOf(r||role())>-1}
-function theme(){var r=document.documentElement,t=sget('xodus.theme');if(t)r.setAttribute('data-theme',t)}
-function toggleTheme(){var r=document.documentElement,d=r.getAttribute('data-theme')=='dark'||(!r.getAttribute('data-theme')&&matchMedia('(prefers-color-scheme: dark)').matches);var n=d?'light':'dark';r.setAttribute('data-theme',n);sset('xodus.theme',n)}
+function theme(){var r=document.documentElement,t=sget('dm.theme');if(t)r.setAttribute('data-theme',t)}
+function toggleTheme(){var r=document.documentElement,d=r.getAttribute('data-theme')=='dark'||(!r.getAttribute('data-theme')&&matchMedia('(prefers-color-scheme: dark)').matches);var n=d?'light':'dark';r.setAttribute('data-theme',n);sset('dm.theme',n)}
 function toast(m){var t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(function(){t.classList.remove('show')},2400)}
 function restricted(sp){var s=SPACES[sp];
  return '<div class="restricted"><span class="chip">Restricted</span><h1>'+s.name+' is not open to your role</h1><p>You are viewing as '+ROLES[role()]+'. '+s.name+' is available to '+ACCESS[sp].map(function(r){return ROLES[r]}).join(', ')+'. Change the demo role in the top bar to see it. In a real deployment your role comes from your directory groups.</p><a class="btn g" href="index.html">Back to the suite</a></div>'}
@@ -376,7 +376,7 @@ function top(cur,opts){
 
 /* ---------- meeting assistant ---------- */
 var MEET=[
- {id:'m1',sp:'deal',t:'CoreCap leadership call',w:'Mon 26 Oct',who:'Jordan Hale, Sam Rivera, Avery Chen',dec:['Keep Orion as the target platform.','Advisor retention is the main risk to watch.'],act:['Sam to request the household count by advisor.','Avery to draft the integration estimate.'],keys:['retention','advisor','orion','target','estimate','leadership']},
+ {id:'m1',sp:'deal',t:'Legacy leadership call',w:'Mon 26 Oct',who:'Jordan Hale, Sam Rivera, Avery Chen',dec:['Keep Orion as the target platform.','Advisor retention is the main risk to watch.'],act:['Sam to request the household count by advisor.','Avery to draft the integration estimate.'],keys:['retention','advisor','orion','target','estimate','leadership']},
  {id:'m2',sp:'deal',t:'Diligence data review',w:'Thu 29 Oct',who:'Sam Rivera, Avery Chen, Priya Nair',dec:['Cost basis completeness varies by custodian.','Treat advisor-as-portfolio-manager accounts as a separate scope item.'],act:['Priya to profile cost basis gaps once files land.'],keys:['cost basis','diligence','custodian','portfolio manager','scope']},
  {id:'m3',sp:'dm',t:'Migration stand-up',w:'Fri 30 Oct',who:'Priya Nair, Marcus Webb, Vivek Sarathy',dec:['Approve the undefined columns in the returns file.','Hold promotion until unmapped security identifiers are resolved.'],act:['Priya to review the five proposed business rules.','Marcus to prepare reconciliation tolerances.'],keys:['stand-up','identifier','cusip','unmapped','rules','coverage','blocker','returns','tolerance']},
  {id:'m4',sp:'gov',t:'Gate review',w:'Fri 30 Oct',who:'Avery Chen, Dana Ortiz, Vivek Sarathy',dec:['Keep every stage gated for this migration.','Dual sign-off stays on for the target load.'],act:['Dana to confirm the audit retention setting.'],keys:['gate','policy','sign-off','audit','retention','governance']}];

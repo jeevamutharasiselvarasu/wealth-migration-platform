@@ -108,7 +108,7 @@ def test_files_without_the_link_column_do_not_count_as_missing_relationship_valu
     assert link["status"] == "PASS"
 
 
-# ---------------------------------------------------------------- XODUS-009 scenarios and exceptions
+# ---------------------------------------------------------------- Data Migration-009 scenarios and exceptions
 def _scn(check_type, field, params, stage="PRE", entity="Account"):
     return {"scenario_id": "SCN-T", "entity_name": entity, "check_type": check_type, "field_name": field, "params": params,
             "stage": stage, "description": "why"}
@@ -213,7 +213,7 @@ def test_exception_proposed_by_validator_approved_by_analyst_never_the_proposer(
     ev = asyncio.run(call("sid", "Validation Specialist", "GET", "/api/validation/signoff-evidence"))
     assert ev.status_code == 200 and "attachment" in ev.headers["content-disposition"]
     doc = ev.json()
-    assert doc["schema"] == "xodus.signoff-evidence/v1" and doc["validation_run"]["run_id"] == last["run_id"] and doc["validation_run"]["effective_status"] == expected
+    assert doc["schema"] == "dm.signoff-evidence/v1" and doc["validation_run"]["run_id"] == last["run_id"] and doc["validation_run"]["effective_status"] == expected
     assert any(e["status"] == "APPROVED" and e["decided_by"] == "Ann" and e["reason"] for e in doc["exceptions"])
     assert "no source record values" in " ".join(doc["notes"])
 

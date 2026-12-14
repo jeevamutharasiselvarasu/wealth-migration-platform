@@ -20,15 +20,15 @@ def conn():
 def _live(c, schema="orion"):
     live_target.ensure_table(c)
     c.execute("INSERT INTO live_target_config (config_id, server, database_name, username, password_env_var, schema_name, status, configured_by, configured_utc) "
-              "VALUES (1, 'srv.database.windows.net', 'Simplicity', 'u', 'PW', ?, 'CONFIGURED', 't', 'now')", (schema,))
+              "VALUES (1, 'srv.database.windows.net', 'Target', 'u', 'PW', ?, 'CONFIGURED', 't', 'now')", (schema,))
 
 
 def _model(c, key, status, hint=None):
     tc.ensure_table(c)
     model = {"entities": {hint: {"target_table": "t", "fields": []}} if hint else {}, "schema_hash": "h-" + key}
     c.execute("INSERT INTO target_system_models (config_key, target_name, connector_type, endpoint, scope_tables, include_code_lists, owner, status, "
-              "configured_by, configured_utc, inferred_model, schema_hash) VALUES (?, 'Simplicity', 'azure-sql', ?, '[]', 0, '', ?, 't', 'now', ?, ?)",
-              (key, f"azure-sql://srv.database.windows.net/Simplicity/{key}", status, json.dumps(model), model["schema_hash"]))
+              "configured_by, configured_utc, inferred_model, schema_hash) VALUES (?, 'Target', 'azure-sql', ?, '[]', 0, '', ?, 't', 'now', ?, ?)",
+              (key, f"azure-sql://srv.database.windows.net/Target/{key}", status, json.dumps(model), model["schema_hash"]))
 
 
 def test_live_connection_takes_the_schema_of_the_request(conn):
@@ -67,7 +67,7 @@ def test_a_model_saved_before_targets_were_per_schema_belongs_to_the_schema_its_
     _live(conn, "orion")
     conn.execute(tc._LEGACY_DDL)
     conn.execute("INSERT INTO target_system_config (config_id, target_name, connector_type, endpoint, scope_tables, include_code_lists, owner, status, "
-                 "configured_by, configured_utc, inferred_model) VALUES (1, 'Simplicity', 'azure-sql', 'azure-sql://srv.database.windows.net/Simplicity/orion', '[]', 0, '', "
+                 "configured_by, configured_utc, inferred_model) VALUES (1, 'Target', 'azure-sql', 'azure-sql://srv.database.windows.net/Target/orion', '[]', 0, '', "
                  "'CONFIRMED', 't', 'now', '{\"entities\": {}}')")
     assert tc.schema_states(conn) == {"orion": "CONFIRMED"}
     live_target.set_current_schema("sparc")
@@ -112,8 +112,8 @@ def test_a_migration_chooses_its_schema_and_the_entities_follow_that_schemas_mod
 
     app_module, sid, state = _setup_client(tmp_path, monkeypatch, "schemas")
     _two_schemas(app_module)
-    base = [("migration_name", "CoreCap to Simplicity SPARC"), ("source_firm", "Amplify"), ("target_system", "Simplicity"),
-            ("canonical_version", "Simplicity-MCL-v1"), ("source_acquisition", "SAMPLE_FILES")]
+    base = [("migration_name", "Legacy to Target SPARC"), ("source_firm", "Amplify"), ("target_system", "Target"),
+            ("canonical_version", "Target-MCL-v1"), ("source_acquisition", "SAMPLE_FILES")]
     assert _post(app_module, sid, "/api/migration/setup", base + [("entities", "Client")]).status_code == 400  # no schema chosen
     assert _post(app_module, sid, "/api/migration/setup", base + [("target_schema", "sparc"), ("entities", "Account")]).status_code == 400  # sparc has no Account table
     ok = _post(app_module, sid, "/api/migration/setup", base + [("target_schema", "sparc"), ("entities", "Client")])

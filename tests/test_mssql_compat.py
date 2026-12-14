@@ -149,8 +149,8 @@ def test_percent_is_left_alone_without_parameters_and_named_parameters_work():
 
 def test_url_and_database_kind(monkeypatch):
     from control_plane import db
-    assert mc.parse_url("mssql://u%40x:p%23w@srv.database.windows.net:1433/xodusdb") == {
-        "server": "srv.database.windows.net", "port": 1433, "user": "u@x", "password": "p#w", "database": "xodusdb"}
+    assert mc.parse_url("mssql://u%40x:p%23w@srv.database.windows.net:1433/dmdb") == {
+        "server": "srv.database.windows.net", "port": 1433, "user": "u@x", "password": "p#w", "database": "dmdb"}
     with pytest.raises(ValueError):
         mc.parse_url("postgresql://u:p@h/db")
     monkeypatch.setenv("DATABASE_URL", "mssql://u:p@h:1433/db")

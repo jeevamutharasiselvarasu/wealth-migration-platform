@@ -22,7 +22,7 @@
     <ul class="mt-2 text-xs" style="margin-left:16px;list-style:disc">
       <li><b>Source → canonical</b>: one procedure per entity (<span class="font-mono">usp_canon_…</span>), from the approved source mappings, rules and derivations.</li>
       <li><b>Canonical → mirror</b>: one procedure (<span class="font-mono">usp_mirror_…</span>) from the approved target mappings.</li>
-      <li><b>Mirror → live</b>: one procedure in Simplicity (<span class="font-mono">usp_promote_…</span>), a MERGE into the live tables.</li>
+      <li><b>Mirror → live</b>: one procedure in Target (<span class="font-mono">usp_promote_…</span>), a MERGE into the live tables.</li>
     </ul>
     {% for p in procedures %}
     <details class="mt-2"><summary class="cursor-pointer text-xs font-bold text-blue-700"><span class="font-mono">{{ p.name }}</span> <span class="text-[#5A6A88] font-normal">· {{ p.database }}</span></summary>
@@ -51,18 +51,18 @@
     <h3 style="font-size:16px">Linked services <span class="font-mono text-[10px] font-normal text-amber-800">fixed, created once in the factory</span></h3>
     <p class="mt-1 text-xs text-[#5A6A88]">A new Data Factory has no linked services, and every pipeline in the export points at these three by name. Fill in where they connect; the export then carries a ready <span class="font-mono">linkedService/*.json</span> for each. No password or key is asked for: the factory signs in with its managed identity, or the SQL connection string is read from a Key Vault secret (give the secret's name, never its value).</p>
     <form action="/api/adf/linked-services" method="post" class="mt-3" style="display:grid;gap:10px;max-width:760px">
-      <div><label class="fh" for="ls_storage"><b>LS_BLOB</b> · data lake storage account name</label><input id="ls_storage" name="storage_account" value="{{ ls_values.storage_account }}" placeholder="stxodusdata" class="font-mono" style="width:100%"></div>
+      <div><label class="fh" for="ls_storage"><b>LS_BLOB</b> · data lake storage account name</label><input id="ls_storage" name="storage_account" value="{{ ls_values.storage_account }}" placeholder="stdmdata" class="font-mono" style="width:100%"></div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <div><label class="fh" for="ls_xs"><b>LS_SQL_Target</b> · XODUS database server</label><input id="ls_xs" name="xodus_server" value="{{ ls_values.xodus_server }}" placeholder="name.database.windows.net" class="font-mono" style="width:100%"></div>
-        <div><label class="fh" for="ls_xd">XODUS database</label><input id="ls_xd" name="xodus_database" value="{{ ls_values.xodus_database }}" placeholder="xodus" class="font-mono" style="width:100%"></div>
-        <div><label class="fh" for="ls_ls"><b>LS_SQL_Simplicity</b> · live database server</label><input id="ls_ls" name="live_server" value="{{ ls_values.live_server }}" placeholder="name.database.windows.net" class="font-mono" style="width:100%"></div>
-        <div><label class="fh" for="ls_ld">Live database</label><input id="ls_ld" name="live_database" value="{{ ls_values.live_database }}" placeholder="simplicity" class="font-mono" style="width:100%"></div>
+        <div><label class="fh" for="ls_xs"><b>LS_SQL_Target</b> · Data Migration database server</label><input id="ls_xs" name="dm_server" value="{{ ls_values.dm_server }}" placeholder="name.database.windows.net" class="font-mono" style="width:100%"></div>
+        <div><label class="fh" for="ls_xd">Data Migration database</label><input id="ls_xd" name="dm_database" value="{{ ls_values.dm_database }}" placeholder="dm" class="font-mono" style="width:100%"></div>
+        <div><label class="fh" for="ls_ls"><b>LS_SQL_Live</b> · live database server</label><input id="ls_ls" name="live_server" value="{{ ls_values.live_server }}" placeholder="name.database.windows.net" class="font-mono" style="width:100%"></div>
+        <div><label class="fh" for="ls_ld">Live database</label><input id="ls_ld" name="live_database" value="{{ ls_values.live_database }}" placeholder="target" class="font-mono" style="width:100%"></div>
       </div>
       <div><label class="fh" for="ls_auth">SQL sign-in</label>
         <select id="ls_auth" name="sql_auth"><option value="managed" {% if ls_values.sql_auth != 'keyvault' %}selected{% endif %}>Factory managed identity (no secret)</option><option value="keyvault" {% if ls_values.sql_auth == 'keyvault' %}selected{% endif %}>Key Vault secret holds the connection string</option></select></div>
       <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px">
         <div><label class="fh" for="ls_kv">Key Vault URL (only for the Key Vault option)</label><input id="ls_kv" name="key_vault_url" value="{{ ls_values.key_vault_url }}" placeholder="https://name.vault.azure.net/" class="font-mono" style="width:100%"></div>
-        <div><label class="fh" for="ls_sx">Secret name · XODUS</label><input id="ls_sx" name="kv_secret_xodus" value="{{ ls_values.kv_secret_xodus }}" class="font-mono" style="width:100%"></div>
+        <div><label class="fh" for="ls_sx">Secret name · Data Migration</label><input id="ls_sx" name="kv_secret_dm" value="{{ ls_values.kv_secret_dm }}" class="font-mono" style="width:100%"></div>
         <div><label class="fh" for="ls_sl">Secret name · live</label><input id="ls_sl" name="kv_secret_live" value="{{ ls_values.kv_secret_live }}" class="font-mono" style="width:100%"></div>
       </div>
       <div><button class="btn g sm" data-testid="save-linked-services">Save linked service settings</button>

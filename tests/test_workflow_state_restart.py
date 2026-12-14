@@ -15,9 +15,9 @@ def test_state_store_rehydrates_between_workflow_stages(tmp_path, monkeypatch):
     first = WorkspaceStateStore()
     context = {
         "migration_id": "MIG-STATE-RESTART",
-        "firm_name": "CoreCap to Simplicity",
-        "source_systems": "CoreCap",
-        "target_system": "Simplicity",
+        "firm_name": "Legacy to Target",
+        "source_systems": "Legacy",
+        "target_system": "Target",
     }
     first.update_questionnaire_from_form(context)
     engine.publish_event(
@@ -34,7 +34,7 @@ def test_state_store_rehydrates_between_workflow_stages(tmp_path, monkeypatch):
     # Simulate process restart before source discovery begins.
     second = WorkspaceStateStore()
     assert second.questionnaire_data["migration_id"] == "MIG-STATE-RESTART"
-    assert second.questionnaire_data["firm_name"] == "CoreCap to Simplicity"
+    assert second.questionnaire_data["firm_name"] == "Legacy to Target"
     assert second.entity_scopes["Account"] == "IN_SCOPE"
     assert second.entity_scopes["Household"] == "OUT_OF_SCOPE"
 
@@ -78,7 +78,7 @@ def test_inference_review_decision_survives_workspace_restart(tmp_path, monkeypa
     migration_id = "MIG-INFERENCE-RESTART"
     context = {
         "migration_id": migration_id,
-        "firm_name": "CoreCap to Simplicity",
+        "firm_name": "Legacy to Target",
         "migration_setup": {"entities": ["Account", "Client", "Household"]},
     }
     first.questionnaire_data.update(context)

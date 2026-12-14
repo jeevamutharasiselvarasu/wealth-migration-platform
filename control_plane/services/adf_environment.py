@@ -17,7 +17,7 @@ def resolve(migration_id: str, azure_cfg: Optional[Dict[str, Any]], storage_acco
     if not (azure_cfg and azure_cfg.get("factory_name") and azure_cfg.get("subscription_id") and azure_cfg.get("resource_group")
             and storage_account and container and not emulator):
         return azure_simulated.simulated_environment(migration_id)
-    slug = re.sub(r"[^a-z0-9]", "", migration_id.lower())[:12] or "xodus"
+    slug = re.sub(r"[^a-z0-9]", "", migration_id.lower())[:12] or "dm"
     sql_ok = bool(azure_cfg.get("sql_server") and azure_cfg.get("sql_database"))
     kv_ok = True  # Azure SQL is reached with the factory's managed identity; Key Vault is not used
     unresolved = [x for x, ok in (("sql", sql_ok), ("keyVault", kv_ok)) if not ok]
@@ -33,7 +33,7 @@ def resolve(migration_id: str, azure_cfg: Optional[Dict[str, Any]], storage_acco
         "stagingContainer": container, "stagingFolder": f"stage/{slug}",
         "readyContainer": container, "readyFolder": "curated", "readySuffix": ".ready",
         "sqlServer": azure_cfg.get("sql_server") or f"{PLACEHOLDER}.database.windows.net", "sqlDatabase": azure_cfg.get("sql_database") or PLACEHOLDER,
-        "sqlSchema": azure_cfg.get("sql_schema") or "simplicity", "sqlAuth": "managed", "loadMode": "merge",
+        "sqlSchema": azure_cfg.get("sql_schema") or "target", "sqlAuth": "managed", "loadMode": "merge",
         "keyVaultUrl": azure_cfg.get("key_vault_url") or f"https://{PLACEHOLDER.lower()}.vault.azure.net/",
         "keyVaultSqlSecretName": azure_cfg.get("key_vault_sql_secret") or PLACEHOLDER,
         "unresolved": unresolved,

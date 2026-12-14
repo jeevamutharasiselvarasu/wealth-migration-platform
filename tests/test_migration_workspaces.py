@@ -17,8 +17,8 @@ def _call(app_module, session_id, method, path, data=None):
 
 def _second_setup(app_module, session_id):
     return _call(app_module, session_id, "POST", "/api/migration/setup", [
-        ("migration_name", "Harbor RIA to Simplicity"), ("source_firm", "Harbor RIA"), ("target_system", "Simplicity"),
-        ("canonical_version", "Simplicity-MCL-v1"), ("source_acquisition", "SAMPLE_FILES"), ("entities", "Household")])
+        ("migration_name", "Harbor RIA to Target"), ("source_firm", "Harbor RIA"), ("target_system", "Target"),
+        ("canonical_version", "Target-MCL-v1"), ("source_acquisition", "SAMPLE_FILES"), ("entities", "Household")])
 
 
 def test_finished_migration_seeds_the_next_one_as_a_template(tmp_path, monkeypatch):
@@ -27,7 +27,7 @@ def test_finished_migration_seeds_the_next_one_as_a_template(tmp_path, monkeypat
     first_id = state.questionnaire_data["migration_id"]
 
     page = _call(app_module, sid, "GET", "/migrations").text
-    assert "CoreCap to Simplicity" in page and "Active" in page and "Start a new migration from this" in page
+    assert "Legacy to Target" in page and "Active" in page and "Start a new migration from this" in page
 
     response = _call(app_module, sid, "POST", "/api/migration/new", [("template_id", first_id)])
     assert response.status_code == 303 and "from_template=1" in response.headers["location"]
@@ -36,7 +36,7 @@ def test_finished_migration_seeds_the_next_one_as_a_template(tmp_path, monkeypat
     # Nothing is in scope or approved until the new setup is saved; only configuration is offered as pre-fill.
     assert state.questionnaire_data["migration_setup"] == {} and set(state.entity_scopes.values()) == {"OUT_OF_SCOPE"}
     prefill = state.questionnaire_data["migration_template"]
-    assert prefill["target_system"] == "Simplicity" and prefill["template_migration_id"] == first_id
+    assert prefill["target_system"] == "Target" and prefill["template_migration_id"] == first_id
     assert "migration_name" not in prefill and "source_firm" not in prefill
 
     form = _call(app_module, sid, "GET", "/migration-setup?new_migration=1&from_template=1").text
@@ -45,7 +45,7 @@ def test_finished_migration_seeds_the_next_one_as_a_template(tmp_path, monkeypat
     assert _second_setup(app_module, sid).status_code == 303
     assert state.questionnaire_data["migration_setup"]["template_migration_id"] == first_id
     listing = _call(app_module, sid, "GET", "/migrations").text
-    assert "Harbor RIA" in listing and "CoreCap to Simplicity" in listing and "Earlier" in listing
+    assert "Harbor RIA" in listing and "Legacy to Target" in listing and "Earlier" in listing
     assert "started from template" in listing
 
 
@@ -62,7 +62,7 @@ def test_analyst_may_start_from_template_but_read_only_roles_may_not(tmp_path, m
     assert _post_setup(app_module, sid).status_code == 303
     monkeypatch.setitem(app_module.session_mgr.active_sessions, sid, {"email": "t@example.invalid", "name": "Reader", "role": "Validation Specialist"})
     page = _call(app_module, sid, "GET", "/migrations").text
-    assert "CoreCap to Simplicity" in page and "Start a new migration from this" not in page
+    assert "Legacy to Target" in page and "Start a new migration from this" not in page
     denied = _call(app_module, sid, "POST", "/api/migration/new", [("template_id", state.questionnaire_data["migration_id"])])
     assert denied.status_code in (303, 403)
     assert "may+not+perform" in denied.headers.get("location", "") or denied.status_code == 403
@@ -110,7 +110,7 @@ def test_generated_proposal_from_template_is_pending_and_says_where_it_came_from
     approved = conn.execute("SELECT COUNT(*) FROM canonical_mappings WHERE migration_id = ? AND is_confirmed = 1", (second_id,)).fetchone()[0]
     conn.close()
     assert rows and rows[0][0] == "ACCT_NUM" and rows[0][1] == "PENDING"
-    assert "CoreCap to Simplicity" in (rows[0][2] or "") and approved == 0
+    assert "Legacy to Target" in (rows[0][2] or "") and approved == 0
 
 
 def test_new_migration_does_not_inherit_the_previous_name_or_source(tmp_path, monkeypatch):
@@ -151,13 +151,13 @@ def test_an_earlier_migration_can_be_opened_and_stays_active_after_restart(tmp_p
     opened = _call(app_module, sid, "POST", "/api/migration/open", [("migration_id", first_id)])
     assert opened.status_code == 303 and opened.headers["location"] == "/"
     assert state.questionnaire_data["migration_id"] == first_id
-    assert state.questionnaire_data["migration_setup"]["entities"] == ["Account"] and state.questionnaire_data["migration_setup"]["source_firm"] == "CoreCap"
+    assert state.questionnaire_data["migration_setup"]["entities"] == ["Account"] and state.questionnaire_data["migration_setup"]["source_firm"] == "Legacy"
     assert state.entity_scopes["Account"] != "OUT_OF_SCOPE" and state.entity_scopes["Household"] == "OUT_OF_SCOPE"
 
     fresh = WorkspaceStateStore()
     assert fresh.questionnaire_data["migration_id"] == first_id  # the switch survives a restart
     listing = _call(app_module, sid, "GET", "/migrations").text
-    assert "Harbor RIA to Simplicity" in listing and "Earlier" in listing
+    assert "Harbor RIA to Target" in listing and "Earlier" in listing
 
 
 def test_opening_an_unknown_migration_is_rejected_and_read_only_roles_cannot_switch(tmp_path, monkeypatch):
@@ -184,7 +184,7 @@ def test_active_workspace_is_listed_first_even_when_older(tmp_path, monkeypatch)
     assert _second_setup(app_module, sid).status_code == 303
     assert _call(app_module, sid, "POST", "/api/migration/open", [("migration_id", first_id)]).status_code == 303
     listing = _call(app_module, sid, "GET", "/migrations").text
-    assert listing.index(first_id) < listing.index("Harbor RIA to Simplicity")  # the reopened (older) CoreCap migration leads
+    assert listing.index(first_id) < listing.index("Harbor RIA to Target")  # the reopened (older) Legacy migration leads
 
 
 def test_setup_button_opens_an_earlier_migration_on_the_setup_hub_and_ignores_free_next_urls(tmp_path, monkeypatch):
@@ -351,7 +351,7 @@ def test_archiving_hides_a_workspace_but_never_the_active_one(tmp_path, monkeypa
     done = _call(app_module, sid, "POST", "/api/migration/archive", [("migration_id", first_id)])
     assert done.status_code == 303
     page = _call(app_module, sid, "GET", "/migrations").text
-    assert "Harbor RIA to Simplicity" in page and "CoreCap to Simplicity" not in page
+    assert "Harbor RIA to Target" in page and "Legacy to Target" not in page
     assert _call(app_module, sid, "POST", "/api/migration/archive", [("migration_id", "MIG-NOPE")]).status_code == 404
 
 

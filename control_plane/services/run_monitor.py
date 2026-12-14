@@ -1,6 +1,6 @@
 """Watches a manual Data Factory run through the run-log table the pipeline writes (see adf_package.run_log_ddl).
 
-The platform never signs in to Data Factory. It reads [schema].[xodus_run_log] with the read-only SQL sign-in, works out whether the latest
+The platform never signs in to Data Factory. It reads [schema].[dm_run_log] with the read-only SQL sign-in, works out whether the latest
 run is running, succeeded or failed, and for a failure explains the likely cause with a recommended fix. Recommendations are deterministic
 pattern matches on the logged error text; nothing is changed automatically.
 """
@@ -13,7 +13,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from control_plane.services import sql_target
 
-RUN_LOG_SCHEMA = "xodus_ops"  # written by the XODUS pipelines (see xodus_pipelines); the platform only reads it
+RUN_LOG_SCHEMA = "dm_ops"  # written by the Data Migration pipelines (see dm_pipelines); the platform only reads it
 STALL_AFTER = timedelta(minutes=60)  # a run with no end row this long after its start is reported as stalled, not as running
 IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 
@@ -50,7 +50,7 @@ def fetch_log(conn: sqlite3.Connection, migration_id: str, connect: Callable[...
         try:
             cur = db.cursor()
             cur.execute(f"SELECT TOP {int(limit)} log_id, pipeline_run_id, trigger_file, step_name, status, rows_read, rows_written, message, logged_utc "
-                        f"FROM [{schema}].[xodus_run_log] WHERE migration_id = %s AND (pipeline_name IS NULL OR pipeline_name <> 'PL_XODUS_Promote') "
+                        f"FROM [{schema}].[dm_run_log] WHERE migration_id = %s AND (pipeline_name IS NULL OR pipeline_name <> 'PL_DM_Promote') "
                         f"ORDER BY log_id DESC", (migration_id,))  # promotions are followed in stage 10
             cols = ("log_id", "pipeline_run_id", "trigger_file", "step_name", "status", "rows_read", "rows_written", "message", "logged_utc")
             rows = [dict(zip(cols, r)) for r in cur.fetchall()]
@@ -61,7 +61,7 @@ def fetch_log(conn: sqlite3.Connection, migration_id: str, connect: Callable[...
     except Exception as exc:
         text = str(exc).replace(password, "***")
         if "Invalid object name" in text:
-            raise ValueError(f"The run-log table [{schema}].[xodus_run_log] does not exist yet. Run the setup pipeline (stage 08) first.")
+            raise ValueError(f"The run-log table [{schema}].[dm_run_log] does not exist yet. Run the setup pipeline (stage 08) first.")
         raise ValueError(f"Could not read the run log: {type(exc).__name__}: {text[:300]}")
     for r in rows:
         r["logged_utc"] = str(r["logged_utc"])
@@ -78,7 +78,7 @@ def _parse(ts: str) -> Optional[datetime]:
 
 # (pattern, cause, recommendation, platform action or None). First match wins; matched on the lower-cased error text.
 _DIAGNOSES = [
-    (r"invalid object name.*(staging|xodus_run_log)|there is no such table|cannot find the object",
+    (r"invalid object name.*(staging|dm_run_log)|there is no such table|cannot find the object",
      "A table the pipeline writes to does not exist in the database.",
      "Run the create scripts once against the database: sql/00_staging_tables.sql, sql/01_target_tables.sql and sql/02_run_log.sql (from the published package).", None),
     (r"invalid column name|column .* does not exist|mapping .* column|source column .* not found|column .* not found",
@@ -89,10 +89,10 @@ _DIAGNOSES = [
      "Write the canonical files to stage/ again (button below), then re-run. Check the dataset folder path matches the stage/<migration> folder.", "rewrite_stage"),
     (r"authorizationpermissionmismatch|authorizationfailure|this request is not authorized|403.*blob|forbidden",
      "Data Factory is not allowed to read the storage account.",
-     "Give the factory's managed identity (adf-amp-xodus) the Storage Blob Data Reader role on the storage account, and check the storage firewall allows the managed private endpoint.", None),
+     "Give the factory's managed identity (adf-amp-dm) the Storage Blob Data Reader role on the storage account, and check the storage firewall allows the managed private endpoint.", None),
     (r"login failed|cannot open database|permission was denied|the user .* is not able to access|token-identified principal",
      "The factory identity cannot sign in to the database or lacks a permission.",
-     "Create the database user for the factory identity (CREATE USER [adf-amp-xodus] FROM EXTERNAL PROVIDER) and add db_datareader, db_datawriter and db_ddladmin.", None),
+     "Create the database user for the factory identity (CREATE USER [adf-amp-dm] FROM EXTERNAL PROVIDER) and add db_datareader, db_datawriter and db_ddladmin.", None),
     (r"string or binary data would be truncated|truncat",
      "A value is longer than its staging or target column allows.",
      "Find the long value in the CSV (run the preview on stage 06), shorten it at the source or add a rule, or widen the column in the create script.", None),

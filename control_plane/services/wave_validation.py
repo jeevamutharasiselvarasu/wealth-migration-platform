@@ -1,9 +1,9 @@
-"""Wave validation as the application shows it: what the pipeline's SQL wrote after each wave, read from the XODUS database.
+"""Wave validation as the application shows it: what the pipeline's SQL wrote after each wave, read from the Data Migration database.
 
 The blocking checks run inside Data Factory (`usp_validate_<slug>`); they write one finding per check and entity to
-xodus_ops.xodus_validation_result and the keys (never other values) of failing rows to xodus_validation_row_key. This module only reads
+dm_ops.dm_validation_result and the keys (never other values) of failing rows to dm_validation_row_key. This module only reads
 those tables, groups them by wave and entity next to the entity's build state, and records an approved exception as a waiver
-(xodus_ops.xodus_wave_waiver, the one table besides the promotion gate that the platform may write). The validation procedure marks the
+(dm_ops.dm_wave_waiver, the one table besides the promotion gate that the platform may write). The validation procedure marks the
 finding WAIVED on its next run, so the wave gate passes; the run is then restarted from that wave.
 """
 import sqlite3
@@ -78,8 +78,8 @@ def read_board(conn: sqlite3.Connection, migration_slug: str, migration_id: str,
     try:
         return _read_board(conn, migration_slug, migration_id, batch_id, connect)
     except ValueError as exc:
-        if "Invalid object name" in str(exc) and "xodus_ops" in str(exc):  # the XODUS database predates this package's wave tables
-            raise ValueError("This package was built before validation by wave, so the XODUS database has no wave tables yet. Generate a new package (stage 07), "
+        if "Invalid object name" in str(exc) and "dm_ops" in str(exc):  # the Data Migration database predates this package's wave tables
+            raise ValueError("This package was built before validation by wave, so the Data Migration database has no wave tables yet. Generate a new package (stage 07), "
                              "merge its pull request, publish it and run the setup pipeline (stage 08); the next batch then validates wave by wave.") from exc
         raise
 
@@ -87,14 +87,14 @@ def read_board(conn: sqlite3.Connection, migration_slug: str, migration_id: str,
 def _read_board(conn: sqlite3.Connection, migration_slug: str, migration_id: str, batch_id: str, connect: Callable[..., Any]) -> Dict[str, Any]:
     cfg = sql_target.get_config(conn)
     reg, st, res, keys, wv = sql_target.run(cfg, [
-        ("SELECT [entity], [wave], [depends_on] FROM xodus_ops.xodus_entity_registry WHERE migration_slug = %s ORDER BY [wave], [entity]", (migration_slug,)),
-        ("SELECT [entity], [stage], [status], [rows_written], [last_run_id], [package_version], [updated_utc] FROM xodus_ops.xodus_entity_state "
+        ("SELECT [entity], [wave], [depends_on] FROM dm_ops.dm_entity_registry WHERE migration_slug = %s ORDER BY [wave], [entity]", (migration_slug,)),
+        ("SELECT [entity], [stage], [status], [rows_written], [last_run_id], [package_version], [updated_utc] FROM dm_ops.dm_entity_state "
          "WHERE migration_id = %s AND batch_id = %s", (migration_id, batch_id)),
         ("SELECT [result_id], [wave], [entity], [check_name], [table_name], [field_name], [status], [observed_count], [expected_count], [detail], [source], [executed_utc] "
-         "FROM xodus_ops.xodus_validation_result WHERE migration_id = %s AND batch_id = %s ORDER BY [wave], [entity], [result_id]", (migration_id, batch_id)),
-        ("SELECT k.[result_id], k.[row_key], k.[source_file], k.[source_row] FROM xodus_ops.xodus_validation_row_key AS k JOIN xodus_ops.xodus_validation_result AS r ON r.[result_id] = k.[result_id] "
+         "FROM dm_ops.dm_validation_result WHERE migration_id = %s AND batch_id = %s ORDER BY [wave], [entity], [result_id]", (migration_id, batch_id)),
+        ("SELECT k.[result_id], k.[row_key], k.[source_file], k.[source_row] FROM dm_ops.dm_validation_row_key AS k JOIN dm_ops.dm_validation_result AS r ON r.[result_id] = k.[result_id] "
          "WHERE r.migration_id = %s AND r.batch_id = %s ORDER BY k.[key_id]", (migration_id, batch_id)),
-        ("SELECT [entity], [check_name], [table_name], [field_name], [reason], [approved_by], [written_utc] FROM xodus_ops.xodus_wave_waiver "
+        ("SELECT [entity], [check_name], [table_name], [field_name], [reason], [approved_by], [written_utc] FROM dm_ops.dm_wave_waiver "
          "WHERE migration_id = %s AND batch_id = %s", (migration_id, batch_id))], connect)
     return assemble(batch_id, _rows(reg, ["entity", "wave", "depends_on"]),
                     _rows(st, ["entity", "stage", "status", "rows_written", "last_run_id", "package_version", "updated_utc"]),
@@ -122,7 +122,7 @@ def record_waiver(conn: sqlite3.Connection, migration_id: str, batch_id: str, re
     if not str(reason or "").strip() or not str(approved_by or "").strip():
         raise ValueError("A waiver needs a reason and an approver.")
     cfg = sql_target.get_config(conn)
-    sql_target.run(cfg, [("INSERT INTO xodus_ops.xodus_wave_waiver (migration_id, batch_id, [entity], check_name, table_name, field_name, reason, approved_by) "
+    sql_target.run(cfg, [("INSERT INTO dm_ops.dm_wave_waiver (migration_id, batch_id, [entity], check_name, table_name, field_name, reason, approved_by) "
                           "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                           (migration_id, batch_id, parsed["entity"], parsed["check"], parsed["table"], parsed["field"], str(reason).strip()[:1000], approved_by[:256]))],
                    connect, commit=True)

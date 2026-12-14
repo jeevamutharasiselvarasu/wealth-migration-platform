@@ -192,7 +192,7 @@ def configure_azure_sql(conn: sqlite3.Connection, actor: str, owner: str, scope_
     if is_confirmed(get_config(conn)):
         raise ValueError("Target system setup is confirmed and locked. A Platform Admin must reopen it before it can be changed.")
     from control_plane.services import live_target
-    sql = live_target.get_config(conn) or sql_target.get_config(conn)  # the live database (Simplicity) when it is set up
+    sql = live_target.get_config(conn) or sql_target.get_config(conn)  # the live database (Target) when it is set up
     if not sql:
         raise ValueError("Save the live database (or target database) settings on the Azure connection page first.")
     scope = sorted({s.strip().upper() for s in scope_tables if s.strip()})
@@ -201,7 +201,7 @@ def configure_azure_sql(conn: sqlite3.Connection, actor: str, owner: str, scope_
     conn.execute(
         "INSERT INTO target_system_models (config_key, target_name, connector_type, endpoint, scope_tables, include_code_lists, owner, "
         "status, configured_by, configured_utc) VALUES (?, ?, ?, ?, ?, 0, ?, 'CONFIGURED', ?, ?)",
-        (key, "Simplicity", AZURE_SQL_TYPE, f"azure-sql://{sql['server']}/{sql['database_name']}/{sql['schema_name']}", json.dumps(scope), str(owner or "").strip(), actor, _now()))
+        (key, "Target", AZURE_SQL_TYPE, f"azure-sql://{sql['server']}/{sql['database_name']}/{sql['schema_name']}", json.dumps(scope), str(owner or "").strip(), actor, _now()))
     return test_connection(conn)
 
 
@@ -222,7 +222,7 @@ def configure_from_file(conn: sqlite3.Connection, actor: str, owner: str, scope_
     conn.execute(
         "INSERT INTO target_system_models (config_key, target_name, connector_type, endpoint, scope_tables, include_code_lists, owner, "
         "status, configured_by, configured_utc) VALUES (?, ?, ?, ?, ?, 0, ?, 'CONFIGURED', ?, ?)",
-        (key, "Simplicity", FILE_TYPE, f"schema-file://{info['sha256']}/{key}", json.dumps(scope), str(owner or "").strip(), actor, now))
+        (key, "Target", FILE_TYPE, f"schema-file://{info['sha256']}/{key}", json.dumps(scope), str(owner or "").strip(), actor, now))
     conn.execute("DELETE FROM target_schema_imports WHERE config_key = ?", (key,))
     conn.execute("INSERT INTO target_schema_imports (config_key, filename, file_format, sha256, schema_json, imported_by, imported_utc) VALUES (?, ?, ?, ?, ?, ?, ?)",
                  (key, name, info["format"], info["sha256"], json.dumps(schema), actor, now))
@@ -256,7 +256,7 @@ def verify_against_live(conn: sqlite3.Connection, actor: str, connect=None) -> D
 
 
 def _live_source(conn: sqlite3.Connection, cfg: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """The live database (Simplicity) connection when the target endpoint was configured from it; None means the XODUS database."""
+    """The live database (Target) connection when the target endpoint was configured from it; None means the Data Migration database."""
     from control_plane.services import live_target
     live = live_target.get_config(conn)
     if live and cfg.get("endpoint") == f"azure-sql://{live['server']}/{live['database_name']}/{live['schema_name']}":
@@ -295,7 +295,7 @@ def test_connection(conn: sqlite3.Connection) -> Dict[str, Any]:
         return get_config(conn)
     if cfg["connector_type"] == AZURE_SQL_TYPE:
         live = _live_source(conn, cfg)
-        if live:  # the live database (Simplicity) and the schema of this target: what is read when the model is inferred
+        if live:  # the live database (Target) and the schema of this target: what is read when the model is inferred
             from control_plane.services import live_target
             try:
                 tables = live_target.read_columns(live)

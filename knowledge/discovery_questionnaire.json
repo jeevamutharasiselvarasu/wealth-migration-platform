@@ -3,7 +3,7 @@
   "purpose": "Source-to-canonical mapping discovery",
   "canonical_entities": ["Account", "Client", "Household"],
   "responses": {
-    "firm_name": "Core Cap Wealth Management",
+    "firm_name": "Source Firm",
     "source_systems": ["Amplify", "Black Diamond"],
     "business_data_owner": "",
     "mapping_approver": "",

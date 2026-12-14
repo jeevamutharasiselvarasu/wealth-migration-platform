@@ -70,8 +70,8 @@ def test_roles_are_enforced_server_side(tmp_path, monkeypatch, role, setup, uplo
     monkeypatch.setitem(app_module.session_mgr.active_sessions, "sid",
                         {"email": "t@example.invalid", "name": "Role Tester", "role": role})
     monkeypatch.setattr(app_module, "state_store", WorkspaceStateStore())
-    setup_body = urlencode([("migration_name", "M"), ("source_firm", "CoreCap"), ("target_system", "Simplicity"),
-                            ("canonical_version", "Simplicity-MCL-v1"), ("source_acquisition", "SAMPLE_FILES"),
+    setup_body = urlencode([("migration_name", "M"), ("source_firm", "Legacy"), ("target_system", "Target"),
+                            ("canonical_version", "Target-MCL-v1"), ("source_acquisition", "SAMPLE_FILES"),
                             ("entities", "Account")])
 
     async def call(path, **kwargs):
@@ -129,11 +129,11 @@ def test_personas_are_assigned_per_user_and_a_normal_user_holds_analyst_and_vali
     from ui.auth import session_mgr
 
     assigned = session_mgr.assigned_roles
-    assert assigned("user.demo@simplicitywealth.com") == {"Migration Analyst", "Validation Specialist"}
-    assert assigned("analyst.demo@simplicitywealth.com") == {"Migration Analyst"}
-    assert assigned("validator.demo@simplicitywealth.com") == {"Validation Specialist"}
-    assert assigned("sme.demo@simplicitywealth.com") == {"Domain SME", "Migration Analyst", "Validation Specialist"}
-    assert assigned("jeeva@simplicitywealth.com") == {"Platform Admin"}  # infrastructure-only: no migration personas
+    assert assigned("user.demo@targetfirm.com") == {"Migration Analyst", "Validation Specialist"}
+    assert assigned("analyst.demo@targetfirm.com") == {"Migration Analyst"}
+    assert assigned("validator.demo@targetfirm.com") == {"Validation Specialist"}
+    assert assigned("sme.demo@targetfirm.com") == {"Domain SME", "Migration Analyst", "Validation Specialist"}
+    assert assigned("jeeva@targetfirm.com") == {"Platform Admin"}  # infrastructure-only: no migration personas
     assert assigned("nobody@example.invalid") == set()
 
 
@@ -205,7 +205,7 @@ def test_canonical_change_request_lifecycle_and_roles(tmp_path, monkeypatch):
                         {"email": "t@example.invalid", "name": "Alex Analyst", "role": "Migration Analyst"})
     monkeypatch.setattr(app_module, "state_store", WorkspaceStateStore())
     new = urlencode([("entity_name", "Account"), ("canonical_field", "ACCOUNT_TITLE"), ("change_type", "ADD_FIELD"),
-                     ("proposed_change", "Add free-text account title"), ("reason", "CoreCap carries titles")])
+                     ("proposed_change", "Add free-text account title"), ("reason", "Legacy carries titles")])
 
     async def call(role, name, method, path, body=None):
         app_module.session_mgr.active_sessions["sid"].update(role=role, name=name)
@@ -269,7 +269,7 @@ def test_approved_add_field_is_applied_as_overlay_and_becomes_a_mapping_target(t
             return await client.request(method, path, content=body, headers=FORM if body else None, follow_redirects=False)
 
     new = urlencode([("entity_name", "Account"), ("canonical_field", "account_title"), ("change_type", "ADD_FIELD"),
-                     ("proposed_change", "Free-text account title"), ("reason", "CoreCap carries titles")])
+                     ("proposed_change", "Free-text account title"), ("reason", "Legacy carries titles")])
     assert asyncio.run(call("Migration Analyst", "Alex Analyst", "POST", "/api/canonical-changes", new)).status_code == 303
     conn = sqlite3.connect(tmp_path / "ovl.db")
     rid = conn.execute("SELECT request_id FROM canonical_change_requests").fetchone()[0]
@@ -347,7 +347,7 @@ def test_migration_users_get_platform_setup_through_the_migration_setup_not_the_
     from tests.sample_loader import seed_confirmed_target
     seed_confirmed_target(app_module)  # a confirmed target with its inferred model, then the name and owner this test checks
     conn = db.get_db_connection()
-    conn.execute("UPDATE target_system_models SET target_name = 'Simplicity SQL', owner = 'Target Team' WHERE config_key = ''")
+    conn.execute("UPDATE target_system_models SET target_name = 'Target SQL', owner = 'Target Team' WHERE config_key = ''")
     conn.commit()
     conn.close()
 
@@ -361,12 +361,12 @@ def test_migration_users_get_platform_setup_through_the_migration_setup_not_the_
     hub = asyncio.run(call("GET", "/setup")).text
     assert 'href="/azure-setup' not in hub and 'href="/github-setup"' not in hub and 'href="/target-setup"' not in hub
     form = asyncio.run(call("GET", "/migration-setup")).text
-    assert 'data-testid="from-platform-target"' in form and 'value="Simplicity SQL"' in form
+    assert 'data-testid="from-platform-target"' in form and 'value="Target SQL"' in form
     r = asyncio.run(call("POST", "/api/migration/setup", data={"migration_name": "M", "target_system": "Somewhere else", "canonical_version": "wrong",
                                                               "entities": ["Account"], "source_acquisition": "SAMPLE_FILES"}))
     assert r.status_code == 303
     setup = app_module.state_store.questionnaire_data["migration_setup"]
-    assert setup["target_system"] == "Simplicity SQL" and setup["target_owner"] == "Target Team"
+    assert setup["target_system"] == "Target SQL" and setup["target_owner"] == "Target Team"
 
 
 def test_platform_admin_reads_migration_setup_but_not_its_data(tmp_path, monkeypatch):
@@ -378,7 +378,7 @@ def test_platform_admin_reads_migration_setup_but_not_its_data(tmp_path, monkeyp
     monkeypatch.setattr(db, "DB_PATH", tmp_path / "admin_setup.db")
     monkeypatch.setattr(state_module, "SOURCE_UPLOAD_ROOT", tmp_path / "uploads")
     store = WorkspaceStateStore()
-    store.questionnaire_data.update({"migration_id": "MIG-SETUP1", "migration_setup": {"migration_name": "Setup Only", "entities": ["Account"], "source_firm": "CoreCap"}})
+    store.questionnaire_data.update({"migration_id": "MIG-SETUP1", "migration_setup": {"migration_name": "Setup Only", "entities": ["Account"], "source_firm": "Legacy"}})
     monkeypatch.setattr(app_module, "state_store", store)
     monkeypatch.setitem(app_module.session_mgr.active_sessions, "sid-adm", {"email": "a@example.invalid", "name": "Admin", "role": "Platform Admin"})
 

@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="claude:viewport-fit-sides" content="cover">
-<title>XODUS-AMP Data Migration</title>
+<title>Data Migration Workbench Data Migration</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <style>
-/* Xodus suite template. Colour coding follows WealthTech AI Labs: cyan = Deal Room (front), green = Governance (middle), blue = Data Migration (back). */
+/* Data Migration suite template. Colour coding follows WealthTech AI Labs: cyan = Deal Room (front), green = Governance (middle), blue = Data Migration (back). */
 :root{
   --cyan:#08A6D8;--cyan-l:#64D8EF;--green:#27C978;--green-d:#19A861;--blue:#0878C9;--blue-d:#0B5FA5;
   --navy-950:#071523;--navy-900:#0B1F33;--navy-800:#12304B;
@@ -402,7 +402,7 @@ td.r,th.r{text-align:right}
 <div id="saveHost"></div>
 <div id="modalHost"></div>
 <script>
-/* Xodus suite shared module: role, access, gate state, top bar, meeting assistant. All data is example data. */
+/* Data Migration suite shared module: role, access, gate state, top bar, meeting assistant. All data is example data. */
 (function(){
 'use strict';
 var MEM={};
@@ -455,8 +455,8 @@ function setScenario(n){
  else{gate('M3').st='review';gate('M4').st='running';ST.log=[{sp:'deal',t:'Go / no-go decision signed',w:'Executive sponsor'},{sp:'dm',t:'01 Loader & Inspector approved',w:'Migration Analyst'},{sp:'dm',t:'02 Discovery approved',w:'Migration Analyst'},{sp:'dm',t:'03 Business Rules proposed',w:'Control plane'},{sp:'dm',t:'04 Schema Mapper started',w:'Control plane'}]}
  save()}
 function gate(id){return ST.gates.filter(function(g){return g.id==id})[0]}
-function load(){var j=sget('xodus.state');if(j){try{ST=JSON.parse(j);if(ST&&ST.v===5&&ST.gates&&ST.gates.length==15)return;var keep=ST&&ST.scn}catch(e){}}setScenario(keep||'mid')}
-function save(){sset('xodus.state',JSON.stringify(ST))}
+function load(){var j=sget('dm.state');if(j){try{ST=JSON.parse(j);if(ST&&ST.v===5&&ST.gates&&ST.gates.length==15)return;var keep=ST&&ST.scn}catch(e){}}setScenario(keep||'mid')}
+function save(){sset('dm.state',JSON.stringify(ST))}
 function idx(g){return ST.gates.indexOf(g)}
 function nextOf(g){return ST.gates[idx(g)+1]}
 function blocker(g){for(var i=0;i<idx(g);i++){if(ST.gates[i].st!='approved')return ST.gates[i]}return null}
@@ -474,7 +474,7 @@ function approve(id,role){
   logit(g.sp,g.name+' approved',ROLES[role]);
   if(g.id=='M8'){var m9=gate('M9');m9.st='review';m9.ph='results'}
   else if(g.id=='M9'){var lr=ST.runs[ST.runs.length-1];if(lr)lr.st='accepted'}
-  else{var n=nextOf(g);if(n&&n.st=='queued'){n.st=(n.sp=='dm')?'running':'review';if(g.id=='D4')logit('dm','Data Migration workspace created from the decision','Xodus')}}
+  else{var n=nextOf(g);if(n&&n.st=='queued'){n.st=(n.sp=='dm')?'running':'review';if(g.id=='D4')logit('dm','Data Migration workspace created from the decision','Data Migration')}}
   save();return{ok:true,msg:g.name+' approved.'}}
  logit(g.sp,g.name+' signed by '+ROLES[role],'Waiting for the other approver');save();
  return{ok:true,msg:'Signed. Waiting for the other approver.'}}
@@ -502,7 +502,7 @@ function reviseBundle(role){var m6=gate('M6'),m7=gate('M7'),m8=gate('M8'),m9=gat
  m6.st='running';m6.by=[];m7.st='queued';m7.by=[];[m8,m9].forEach(function(x){x.st='queued';x.ph='none';x.by=[]});
  logit('dm','Back to the control plane. Revising the artifact bundle to v'+ST.bundle.v,ROLES[role]);save();return{ok:true,msg:'Control plane reopened for bundle v'+ST.bundle.v+'.'}}
 function bypass(id){var g=gate(id),b=blocker(g);if(b)return{ok:false,msg:'Blocked. '+b.id+' '+b.name+' is not approved, so '+g.id+' cannot be opened.'};if(g.st=='approved')return{ok:true,msg:g.id+' is already approved, and every gate before it is approved.'};return{ok:true,msg:g.id+' is open. Every gate before it is approved, so its owner can approve it.'}}
-function hitl(){try{var c=JSON.parse(sget('xodus.dm.cfg2')||'null');return c&&c.platform&&c.platform.ai?c.platform.ai.hitlPolicy:'all-gates'}catch(e){return 'all-gates'}}
+function hitl(){try{var c=JSON.parse(sget('dm.dm.cfg2')||'null');return c&&c.platform&&c.platform.ai?c.platform.ai.hitlPolicy:'all-gates'}catch(e){return 'all-gates'}}
 function checks(){
  var out=[],i,bad;
  bad=[];for(i=0;i<ST.gates.length;i++){if(ST.gates[i].st=='approved'&&ST.gates.slice(0,i).some(function(x){return x.st!='approved'}))bad.push(ST.gates[i].id)}
@@ -520,23 +520,23 @@ function checks(){
  return out}
 
 /* ---------- tenant brand: set at deployment, shown across every space, editable by the Platform Admin ---------- */
-var TENANT_DEFAULT={suiteName:'XODUS-AMP',suiteTagline:'M&A integration co-pilot for RIAs',deployedFor:'Simplicity Group',hostname:'migrate.simplicitygroup.com',supportEmail:'migration-support@simplicitygroup.com',footerNote:'Secured via Simplicity UMP identity',productName:'XODUS·AMP',tagline:'Agentic Migration Platform',logoMark:null,logoMarkName:'',wordmark:null,wordmarkName:'',logoBackdrop:'tile',logoInitials:'XA',primary:'#0878C9',accent:'#27C978',shell:'#0B1F33',poweredByVisible:true,vendor:'LatentView Analytics',roleGroups:{EVP:'SG-XODUS-Executives',DT:'SG-XODUS-DealTeam',IL:'SG-XODUS-IMO',MA:'SG-XODUS-MigrationAnalysts',VS:'SG-XODUS-Validators',PA:'SG-XODUS-PlatformAdmins',CR:'SG-XODUS-Compliance'}};
-function tenant(){var o={},k,s={};try{s=JSON.parse(sget('xodus.tenant')||'{}')||{}}catch(e){}
+var TENANT_DEFAULT={suiteName:'Data Migration Workbench',suiteTagline:'M&A integration co-pilot for RIAs',deployedFor:'Target Group',hostname:'migrate.targetgroup.com',supportEmail:'migration-support@targetgroup.com',footerNote:'Secured via Target UMP identity',productName:'Data Migration·AMP',tagline:'Agentic Migration Platform',logoMark:null,logoMarkName:'',wordmark:null,wordmarkName:'',logoBackdrop:'tile',logoInitials:'XA',primary:'#0878C9',accent:'#27C978',shell:'#0B1F33',poweredByVisible:true,vendor:'LatentView Analytics',roleGroups:{EVP:'SG-Data Migration-Executives',DT:'SG-Data Migration-DealTeam',IL:'SG-Data Migration-IMO',MA:'SG-Data Migration-MigrationAnalysts',VS:'SG-Data Migration-Validators',PA:'SG-Data Migration-PlatformAdmins',CR:'SG-Data Migration-Compliance'}};
+function tenant(){var o={},k,s={};try{s=JSON.parse(sget('dm.tenant')||'{}')||{}}catch(e){}
  for(k in TENANT_DEFAULT)o[k]=(s[k]===undefined?TENANT_DEFAULT[k]:s[k]);
  var g={};for(k in TENANT_DEFAULT.roleGroups)g[k]=(o.roleGroups&&o.roleGroups[k])||TENANT_DEFAULT.roleGroups[k];o.roleGroups=g;return o}
 function groupFor(r){return tenant().roleGroups[r]||''}
-function saveTenant(t){sset('xodus.tenant',JSON.stringify(t))}
-function resetTenant(){sset('xodus.tenant','{}')}
+function saveTenant(t){sset('dm.tenant',JSON.stringify(t))}
+function resetTenant(){sset('dm.tenant','{}')}
 function tenantMark(t){var tile=t.logoBackdrop=='tile';
  if(t.logoMark)return '<span class="xmark img'+(tile?' tile':'')+'"><img alt="" src="'+t.logoMark+'"></span>';
  return '<span class="xmark" style="background:linear-gradient(135deg,'+esc(t.primary)+','+esc(t.accent)+')"></span>'}
 
 /* ---------- role, access, theme ---------- */
-function role(){var r=sget('xodus.role');return ROLES[r]?r:'IL'}
-function setRole(r){sset('xodus.role',r)}
+function role(){var r=sget('dm.role');return ROLES[r]?r:'IL'}
+function setRole(r){sset('dm.role',r)}
 function can(sp,r){return ACCESS[sp].indexOf(r||role())>-1}
-function theme(){var r=document.documentElement,t=sget('xodus.theme');if(t)r.setAttribute('data-theme',t)}
-function toggleTheme(){var r=document.documentElement,d=r.getAttribute('data-theme')=='dark'||(!r.getAttribute('data-theme')&&matchMedia('(prefers-color-scheme: dark)').matches);var n=d?'light':'dark';r.setAttribute('data-theme',n);sset('xodus.theme',n)}
+function theme(){var r=document.documentElement,t=sget('dm.theme');if(t)r.setAttribute('data-theme',t)}
+function toggleTheme(){var r=document.documentElement,d=r.getAttribute('data-theme')=='dark'||(!r.getAttribute('data-theme')&&matchMedia('(prefers-color-scheme: dark)').matches);var n=d?'light':'dark';r.setAttribute('data-theme',n);sset('dm.theme',n)}
 function toast(m){var t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(function(){t.classList.remove('show')},2400)}
 function restricted(sp){var s=SPACES[sp];
  return '<div class="restricted"><span class="chip">Restricted</span><h1>'+s.name+' is not open to your role</h1><p>You are viewing as '+ROLES[role()]+'. '+s.name+' is available to '+ACCESS[sp].map(function(r){return ROLES[r]}).join(', ')+'. Change the demo role in the top bar to see it. In a real deployment your role comes from your directory groups.</p><a class="btn g" href="index.html">Back to the suite</a></div>'}
@@ -558,7 +558,7 @@ function top(cur,opts){
 
 /* ---------- meeting assistant ---------- */
 var MEET=[
- {id:'m1',sp:'deal',t:'CoreCap leadership call',w:'Mon 26 Oct',who:'Jordan Hale, Sam Rivera, Avery Chen',dec:['Keep Orion as the target platform.','Advisor retention is the main risk to watch.'],act:['Sam to request the household count by advisor.','Avery to draft the integration estimate.'],keys:['retention','advisor','orion','target','estimate','leadership']},
+ {id:'m1',sp:'deal',t:'Legacy leadership call',w:'Mon 26 Oct',who:'Jordan Hale, Sam Rivera, Avery Chen',dec:['Keep Orion as the target platform.','Advisor retention is the main risk to watch.'],act:['Sam to request the household count by advisor.','Avery to draft the integration estimate.'],keys:['retention','advisor','orion','target','estimate','leadership']},
  {id:'m2',sp:'deal',t:'Diligence data review',w:'Thu 29 Oct',who:'Sam Rivera, Avery Chen, Priya Nair',dec:['Cost basis completeness varies by custodian.','Treat advisor-as-portfolio-manager accounts as a separate scope item.'],act:['Priya to profile cost basis gaps once files land.'],keys:['cost basis','diligence','custodian','portfolio manager','scope']},
  {id:'m3',sp:'dm',t:'Migration stand-up',w:'Fri 30 Oct',who:'Priya Nair, Marcus Webb, Vivek Sarathy',dec:['Approve the undefined columns in the returns file.','Hold promotion until unmapped security identifiers are resolved.'],act:['Priya to review the five proposed business rules.','Marcus to prepare reconciliation tolerances.'],keys:['stand-up','identifier','cusip','unmapped','rules','coverage','blocker','returns','tolerance']},
  {id:'m4',sp:'gov',t:'Gate review',w:'Fri 30 Oct',who:'Avery Chen, Dana Ortiz, Vivek Sarathy',dec:['Keep every stage gated for this migration.','Dual sign-off stays on for the target load.'],act:['Dana to confirm the audit retention setting.'],keys:['gate','policy','sign-off','audit','retention','governance']}];
@@ -623,36 +623,36 @@ function clone(o){return JSON.parse(JSON.stringify(o))}
 /* ================= default configuration (example data) ================= */
 var DEF={
  platform:{
-  identity:{provider:'entra',tenantId:'00000000-0000-0000-0000-000000000000',clientId:'00000000-0000-0000-0000-000000000001',redirectUri:'https://migrate.simplicitygroup.com/auth/callback',mfa:true,scim:true,jitProvisioning:false,sessionTimeoutMins:60},
-  deployment:{model:'dedicated',provider:'azure',region:'East US 2',platformVersion:'1.0.0',installedOn:'2026-09-14',subscription:'sub-simplicity-migration',resourceGroup:'rg-dmp-uat',keyVault:'kv-dmp-simplicity',managedIdentity:'mi-dmp-orchestrator',changeRequest:'CHG-DMP-0000'},
-  compute:{orchestrator:'adf',integrationRuntime:'shir-simplicity-01',tier:'standard',maxParallelActivities:8,activityTimeoutMins:120,autoScale:true,retryOnTransient:true},
-  storage:{primaryAccount:'simplicitydl',network:'private-endpoint',retentionDays:2555,landingTemplate:'{migration}/{source}/{yyyy}-{MM}-{dd}/',filePattern:'*.csv',autoCreateFolders:true,archiveAfterIngest:true,requireChecksum:true,rejectOnSchemaDrift:false,
-   containers:[{id:'landing',zone:'Landing',container:'landing',account:'simplicitydl',status:'ready'},{id:'staged',zone:'Staged',container:'staged',account:'simplicitydl',status:'ready'},{id:'transformed',zone:'Transformed',container:'transformed',account:'simplicitydl',status:'ready'},{id:'archive',zone:'Archive',container:'archive',account:'simplicitydl',status:'ready'}]},
-  security:{encryption:'cmk',cmkUri:'https://kv-dmp-simplicity.vault.azure.net/keys/dmp-cmk',residency:'us-only',piiPolicy:'mask',maskTaxId:true,redactBeforeModel:true,auditSink:'log-analytics',auditRetentionDays:2555,frameworks:{soc2:true,glba:true,finra:true,gdpr:false}},
+  identity:{provider:'entra',tenantId:'00000000-0000-0000-0000-000000000000',clientId:'00000000-0000-0000-0000-000000000001',redirectUri:'https://migrate.targetgroup.com/auth/callback',mfa:true,scim:true,jitProvisioning:false,sessionTimeoutMins:60},
+  deployment:{model:'dedicated',provider:'azure',region:'East US 2',platformVersion:'1.0.0',installedOn:'2026-09-14',subscription:'sub-target-migration',resourceGroup:'rg-dmp-uat',keyVault:'kv-dmp-target',managedIdentity:'mi-dmp-orchestrator',changeRequest:'CHG-DMP-0000'},
+  compute:{orchestrator:'adf',integrationRuntime:'shir-target-01',tier:'standard',maxParallelActivities:8,activityTimeoutMins:120,autoScale:true,retryOnTransient:true},
+  storage:{primaryAccount:'targetdl',network:'private-endpoint',retentionDays:2555,landingTemplate:'{migration}/{source}/{yyyy}-{MM}-{dd}/',filePattern:'*.csv',autoCreateFolders:true,archiveAfterIngest:true,requireChecksum:true,rejectOnSchemaDrift:false,
+   containers:[{id:'landing',zone:'Landing',container:'landing',account:'targetdl',status:'ready'},{id:'staged',zone:'Staged',container:'staged',account:'targetdl',status:'ready'},{id:'transformed',zone:'Transformed',container:'transformed',account:'targetdl',status:'ready'},{id:'archive',zone:'Archive',container:'archive',account:'targetdl',status:'ready'}]},
+  security:{encryption:'cmk',cmkUri:'https://kv-dmp-target.vault.azure.net/keys/dmp-cmk',residency:'us-only',piiPolicy:'mask',maskTaxId:true,redactBeforeModel:true,auditSink:'log-analytics',auditRetentionDays:2555,frameworks:{soc2:true,glba:true,finra:true,gdpr:false}},
   sourceConnectors:[{id:'sftp',name:'Flat file, SFTP drop',transport:'SFTP to a Landing folder',auth:'ssh key',status:'connected',note:'Default for vendor extracts'},{id:'direct',name:'Flat file, direct to Landing',transport:'Direct upload to the Landing container',auth:'managed identity',status:'connected'},{id:'db',name:'Database extract',transport:'Self-hosted integration runtime',auth:'service account',status:'connected',note:'Legacy core'},{id:'rest',name:'REST API pull',transport:'HTTPS',auth:'oauth client',status:'disconnected'}],
   targetConnectors:[{id:'orion-api',name:'Orion APIs',transport:'Orion REST endpoints',auth:'oauth client',status:'connected'},{id:'amplify',name:'Amplify',transport:'Amplify import service',auth:'service account',status:'disconnected'},{id:'sql',name:'SQL (Custom)',transport:'Direct INSERT or MERGE',auth:'managed identity',status:'connected'},{id:'file',name:'Flat file export',transport:'Export to a destination path',auth:'managed identity',status:'disconnected'}],
-  ai:{provider:'azure-openai',model:'dmp-agent-primary',endpoint:'https://aoai-simplicity.openai.azure.com',maxConcurrentAgents:4,monthlyTokenBudget:50,groundingOnly:true,logPrompts:true,hitlPolicy:'all-gates'},
-  ops:{email:true,teams:true,slack:false,webhook:'https://example.webhook.office.com/webhookb2/placeholder',alertOnFailure:true,alertOnGate:true,digest:'daily',logWorkspace:'law-dmp-simplicity'}},
- workspaces:[{id:'ws-corecap',status:'running',migration:{
-  profile:{name:'CoreCap Book Migration',code:'CORECAP-W1',firm:'CoreCap Advisors',wave:'Wave 1',owner:'Avery Chen',environment:'uat',cutover:'2026-11-20',description:'Migrate the CoreCap Advisors book of business onto Orion, with a parallel run before the legacy core is retired.',type:'parallel-run'},
-  sources:[{system:'CoreCap',role:'Legacy core',connector:'sftp',filePattern:'corecap_*_{yyyyMMdd}.csv',freq:'Daily',enabled:true,slug:'corecap'},{system:'Amplify',role:'Returns source',connector:'sftp',filePattern:'*-PortfolioReturns.dat',freq:'Weekly',enabled:true,slug:'amplify'},{system:'Schwab',role:'Custodian',connector:'sftp',filePattern:'schwab_{positions|transactions}_{yyyyMMdd}.csv',freq:'Daily',enabled:true,slug:'schwab'},{system:'Black Diamond',role:'Reporting platform',connector:'rest',filePattern:'API pull',freq:'On demand',enabled:false,slug:'blackdiamond'}],
-  target:{system:'Orion',connector:'orion-api',tenant:'simplicity-uat',env:'UAT',endpoint:'orion-uat-alias',dictionary:'corecap_dictionary_v3.xlsx',loadMode:'staged-bulk',validateBeforeLoad:true},
+  ai:{provider:'azure-openai',model:'dmp-agent-primary',endpoint:'https://aoai-target.openai.azure.com',maxConcurrentAgents:4,monthlyTokenBudget:50,groundingOnly:true,logPrompts:true,hitlPolicy:'all-gates'},
+  ops:{email:true,teams:true,slack:false,webhook:'https://example.webhook.office.com/webhookb2/placeholder',alertOnFailure:true,alertOnGate:true,digest:'daily',logWorkspace:'law-dmp-target'}},
+ workspaces:[{id:'ws-legacy',status:'running',migration:{
+  profile:{name:'Legacy Book Migration',code:'LEGACY-W1',firm:'Legacy Advisors',wave:'Wave 1',owner:'Avery Chen',environment:'uat',cutover:'2026-11-20',description:'Migrate the Legacy Advisors book of business onto Orion, with a parallel run before the legacy core is retired.',type:'parallel-run'},
+  sources:[{system:'Legacy',role:'Legacy core',connector:'sftp',filePattern:'legacy_*_{yyyyMMdd}.csv',freq:'Daily',enabled:true,slug:'legacy'},{system:'Amplify',role:'Returns source',connector:'sftp',filePattern:'*-PortfolioReturns.dat',freq:'Weekly',enabled:true,slug:'amplify'},{system:'Schwab',role:'Custodian',connector:'sftp',filePattern:'schwab_{positions|transactions}_{yyyyMMdd}.csv',freq:'Daily',enabled:true,slug:'schwab'},{system:'Black Diamond',role:'Reporting platform',connector:'rest',filePattern:'API pull',freq:'On demand',enabled:false,slug:'blackdiamond'}],
+  target:{system:'Orion',connector:'orion-api',tenant:'target-uat',env:'UAT',endpoint:'orion-uat-alias',dictionary:'legacy_dictionary_v3.xlsx',loadMode:'staged-bulk',validateBeforeLoad:true},
   scope:[{entity:'Households',grain:'One row per household',volume:'18,420',note:'Includes relationships',inScope:true},{entity:'Accounts',grain:'One row per account',volume:'41,877',note:'',inScope:true},{entity:'Positions',grain:'Account by security',volume:'212,604',note:'Security identifier required',inScope:true},{entity:'Transactions',grain:'One row per transaction',volume:'1,204,311',note:'',inScope:true},{entity:'Cost basis lots',grain:'One row per tax lot',volume:'96,880',note:'Some acquisition dates missing',inScope:true},{entity:'Performance series',grain:'Account by period',volume:'96,530',note:'Returns file only',inScope:true},{entity:'Billing schedules',grain:'One row per schedule',volume:'Not sized',note:'Held in spreadsheets. Separate load path.',inScope:false}],
-  skills:[{id:'wm',label:'Wealth management domain',desc:'Account types, custodial relationships and advisor and household structures.',file:'wealth-management.md',on:true},{id:'sg',label:'Simplicity firm rules',desc:'Firm conventions that override the generic domain rules where they conflict.',file:'simplicity-rules.md',on:true},{id:'cb',label:'Cost basis and tax lots',desc:'Lot methods, acquisition dates and how to flag defaults.',file:'cost-basis.md',on:true},{id:'pf',label:'Performance and returns',desc:'Return series, periods and drift tolerances.',file:'performance.md',on:false},{id:'or',label:'Orion target contract',desc:'Target entities, required fields and load order.',file:'orion-contract.md',on:true}],
-  zones:{landing:'landing',staged:'staged',transformed:'transformed',prefix:'corecap-w1'},
+  skills:[{id:'wm',label:'Wealth management domain',desc:'Account types, custodial relationships and advisor and household structures.',file:'wealth-management.md',on:true},{id:'sg',label:'Target firm rules',desc:'Firm conventions that override the generic domain rules where they conflict.',file:'target-rules.md',on:true},{id:'cb',label:'Cost basis and tax lots',desc:'Lot methods, acquisition dates and how to flag defaults.',file:'cost-basis.md',on:true},{id:'pf',label:'Performance and returns',desc:'Return series, periods and drift tolerances.',file:'performance.md',on:false},{id:'or',label:'Orion target contract',desc:'Target entities, required fields and load order.',file:'orion-contract.md',on:true}],
+  zones:{landing:'landing',staged:'staged',transformed:'transformed',prefix:'legacy-w1'},
   stages:[{id:'M1',n:'01',name:'Loader & Inspector',zone:'landing',owner:'Migration Analyst',gate:true,enabled:true},{id:'M2',n:'02',name:'Discovery',zone:'staged',owner:'Migration Analyst',gate:true,enabled:true},{id:'M3',n:'03',name:'Business Rules',zone:'staged',owner:'Migration Analyst',gate:true,enabled:true},{id:'M4',n:'04',name:'Schema Mapper',zone:'transformed',owner:'Migration Analyst',gate:true,enabled:true},{id:'M5',n:'05',name:'Mapping Validation Review',zone:'transformed',owner:'Migration Analyst',gate:true,enabled:true},{id:'M6',n:'06',name:'Target mapping',zone:'transformed',owner:'Migration Analyst',gate:true,enabled:true},{id:'M7',n:'07',name:'Transformation SQL',zone:'transformed',owner:'Migration Analyst',gate:true,enabled:true},{id:'M8',n:'08',name:'ADF Execution',zone:'transformed',owner:'Validation Specialist',gate:true,enabled:true},{id:'M9',n:'09',name:'Target validation',zone:'transformed',owner:'Validation Specialist',gate:true,enabled:true}],
   thresholds:{matchTolerancePct:0.01,varianceAbsUsd:1,perfDriftBps:2,dictionaryCoveragePct:97,autoApproveClean:false,dualSignoffOnGold:true,blockOnUnmappedCusip:true},
-  team:[{initials:'PN',name:'Priya Nair',email:'priya.nair@simplicitygroup.com',role:'Migration Analyst',scope:'Stages 01 to 07'},{initials:'MW',name:'Marcus Webb',email:'marcus.webb@simplicitygroup.com',role:'Validation Specialist',scope:'Stages 07 and 08'},{initials:'AC',name:'Avery Chen',email:'avery.chen@simplicitygroup.com',role:'IMO lead',scope:'Workspace owner'}],
+  team:[{initials:'PN',name:'Priya Nair',email:'priya.nair@targetgroup.com',role:'Migration Analyst',scope:'Stages 01 to 07'},{initials:'MW',name:'Marcus Webb',email:'marcus.webb@targetgroup.com',role:'Validation Specialist',scope:'Stages 07 and 08'},{initials:'AC',name:'Avery Chen',email:'avery.chen@targetgroup.com',role:'IMO lead',scope:'Workspace owner'}],
    validation:{rules:[{id:'VR-001',name:'Household count matches the source',entity:'Households',measure:'Count match',tol:'exact',sev:'Blocker',source:'Authored',status:'Active'},{id:'VR-002',name:'Account market value within tolerance',entity:'Accounts',measure:'Market value match',tol:'0.01% or $1.00',sev:'Blocker',source:'Authored',status:'Active'},{id:'VR-003',name:'Position quantity matches the source',entity:'Positions',measure:'Quantity match',tol:'exact to target precision',sev:'Blocker',source:'Authored',status:'Active'},{id:'VR-004',name:'Return series drift within tolerance',entity:'Performance series',measure:'Return drift (bps)',tol:'2 bps',sev:'Warning',source:'Authored',status:'Active'},{id:'VR-005',name:'Cost basis lots missing an acquisition date',entity:'Cost basis lots',measure:'Null rate',tol:'at most 1%',sev:'Warning',source:'Generated',status:'Proposed'}]},
   schedule:{window:'22:00 to 06:00 ET',startDate:'2026-11-20',retries:2,parallelRunDays:30,parallelRun:true,freezeWindow:true,notifyOnComplete:true}}}]};
 var SKILLMD={
  wm:'# Wealth management domain\n\nHow the agents read an advisory book.\n\n- Households group related people and accounts.\n- Accounts belong to one custodian and one advisor.\n- Positions are account by security and need a valid identifier.\n- Escalate any account whose type cannot be mapped.',
- sg:'# Simplicity firm rules\n\nFirm conventions. These override the generic domain rules.\n\n- Keep original trade dates on transferred transactions.\n- Carry household relationships as primary and related.\n- Flag, never silently default, any value the source does not hold.',
+ sg:'# Target firm rules\n\nFirm conventions. These override the generic domain rules.\n\n- Keep original trade dates on transferred transactions.\n- Carry household relationships as primary and related.\n- Flag, never silently default, any value the source does not hold.',
  cb:'# Cost basis and tax lots\n\n- Keep the source lot method.\n- When an acquisition date is missing, use the transfer date and flag the lot.\n- Report flagged lots to the advisor before cutover.',
  pf:'# Performance and returns\n\n- Returns come from the returns file only.\n- Compare series period by period.\n- Flag drift above the configured tolerance in basis points.',
  or:'# Orion target contract\n\n- Load households before accounts, accounts before positions.\n- Every position needs a security identifier.\n- Validate each payload against the connector before loading.'};
 var STC={
- M1:{sum:'Files are read from the connected Azure Blob container (or uploaded) and landed untouched, then checked against the data dictionary. Nothing is interpreted at this stage.',kp:[['Files landed','14'],['Sources','4'],['Dictionary coverage','98.2%'],['Minimum','97%']],cols:['File','Source','Rows','Coverage'],num:[2,3],rows:[['corecap_households_20261015.csv','CoreCap','18,420','100.0%'],['corecap_accounts_20261015.csv','CoreCap','41,877','99.1%'],['schwab_positions_20261015.csv','Schwab','212,604','98.7%'],['schwab_transactions_20261015.csv','Schwab','1,204,311','97.9%'],['amplify_PortfolioReturns.dat','Amplify','96,530','<span class="flag">96.4%</span>']],exc:'PortfolioReturns.dat is under the 97% coverage minimum. Three undefined columns were approved explicitly by the Migration Analyst.'},
+ M1:{sum:'Files are read from the connected Azure Blob container (or uploaded) and landed untouched, then checked against the data dictionary. Nothing is interpreted at this stage.',kp:[['Files landed','14'],['Sources','4'],['Dictionary coverage','98.2%'],['Minimum','97%']],cols:['File','Source','Rows','Coverage'],num:[2,3],rows:[['legacy_households_20261015.csv','Legacy','18,420','100.0%'],['legacy_accounts_20261015.csv','Legacy','41,877','99.1%'],['schwab_positions_20261015.csv','Schwab','212,604','98.7%'],['schwab_transactions_20261015.csv','Schwab','1,204,311','97.9%'],['amplify_PortfolioReturns.dat','Amplify','96,530','<span class="flag">96.4%</span>']],exc:'PortfolioReturns.dat is under the 97% coverage minimum. Three undefined columns were approved explicitly by the Migration Analyst.'},
  M2:{sum:'Each file is classified to an entity, parsed, typed and profiled. Relationships between files and the registered knowledge assets are reviewed here. Gaps are listed for the rules stage.',kp:[['Entities profiled','6'],['Records','1.57M'],['Open gaps','13'],['Highest null rate','6.1%']],cols:['Entity','Records','Null rate','Gaps'],num:[1,2,3],rows:[['Households','18,420','0.8%','2'],['Accounts','41,877','1.4%','4'],['Positions','212,604','0.3%','1'],['Transactions','1,204,311','0.2%','0'],['Cost basis lots','96,880','<span class="flag">6.1%</span>','5'],['Performance series','96,530','0.9%','1']],exc:'Cost basis lots have the highest null rate, mostly missing acquisition dates.'},
  M3:{sum:'Rules proposed from the profiles and the selected skill packs. Firm rules override generic ones.',kp:[['Rules proposed','9'],['Approved earlier','4'],['Waiting','5'],['Skill packs','4 active']],cols:['Rule','Applies to','Skill pack','Status'],num:[],rows:[['BR-014 Map account types to the target account types','Accounts','Firm rules','Proposed'],['BR-021 Default a missing acquisition date to the transfer date and flag it','Cost basis lots','Cost basis','Proposed'],['BR-027 Carry household relationships as primary and related','Households','Firm rules','Proposed'],['BR-031 Round share quantities to the target precision','Positions','Wealth management','Proposed'],['BR-036 Keep original trade dates on transferred transactions','Transactions','Firm rules','Proposed']],exc:''},
  M4:{sum:'Staged records are reshaped to the target contract. The agent is still mapping accounts.',kp:[['Entities mapped','4 of 6'],['Fields mapped','142 of 158'],['Unmapped identifiers','14'],['Progress','74%']],cols:['Target entity','Fields mapped','Unmapped','Status'],num:[1,2],rows:[['Households','24 of 24','0','Complete'],['Accounts','38 of 40','2','Running'],['Positions','31 of 31','0','Complete'],['Transactions','27 of 27','0','Complete'],['Cost basis lots','22 of 26','4','Waiting'],['Performance series','0 of 10','10','Waiting']],exc:'14 positions have an unmapped security identifier. Promotion halts until they are resolved.'},
@@ -666,13 +666,13 @@ var STL={approved:'Approved',review:'Needs review',running:'Running',queued:'Not
 var OWN={MA:'MA',VS:'VS',PA:'PA',IL:'IL',CR:'CR',EVP:'EV',DT:'DT'};
 /* ================= state ================= */
 var saved,work;
-function loadCfg(){var j=XS.get('xodus.dm.cfg2');try{saved=j?JSON.parse(j):clone(DEF)}catch(e){saved=clone(DEF)}
+function loadCfg(){var j=XS.get('dm.dm.cfg2');try{saved=j?JSON.parse(j):clone(DEF)}catch(e){saved=clone(DEF)}
  saved.platform=saved.platform||clone(DEF.platform);saved.workspaces=(saved.workspaces&&saved.workspaces.length)?saved.workspaces:clone(DEF.workspaces);work=clone(saved)}
 loadCfg();
 var V={view:'workspaces',stage:'M3',level:'migration',sec:'profile',ws:null,newws:false,confirm:'',open:{},openInit:{},pn:{},home:{platform:true,migration:true},edit:{}};
 function openSec(level,key){V.home[level]=false;V.openInit[level]=1;V.open[level+':'+key]=true;V.sec=key}
 var NOLOCK=false;
-function session(){try{return JSON.parse(XS.get('xodus.dm.session',true)||'null')}catch(e){return null}}
+function session(){try{return JSON.parse(XS.get('dm.dm.session',true)||'null')}catch(e){return null}}
 function nameFrom(id){var s=String(id).split('@')[0].replace(/[._-]+/g,' ');return s.replace(/\b\w/g,function(c){return c.toUpperCase()})}
 function initials(n){return (String(n).match(/\b\w/g)||['U']).slice(0,2).join('').toUpperCase()}
 function P(){return work.platform}
@@ -701,7 +701,7 @@ function groupFor(r){return XS.groupFor(r)}
 function vLogin(){var w=WL(),r=XS.role();
  var idp={entra:'Microsoft Entra ID',okta:'Okta',ping:'PingFederate',saml:'SAML 2.0 provider'}[P().identity.provider]||'single sign-on';
  return '<div class="login"><aside class="l-aside"><div>'+brandHTML().replace('class="lock"','class="lock" style="color:#fff"')+'</div><div><span class="l-tag"><i></i> Deployed for '+esc(w.deployedFor)+'</span><h1>Move the advisory book <b>without losing the detail</b>.</h1><p>A governed Landing, Staged and Transformed migration pipeline with an agent at every stage and a human review gate before anything is promoted.</p>'
- +'<div class="l-flow">'+[['◉','Load and inspect','CoreCap, Schwab, Amplify, Black Diamond'],['✦','Discover and author rules','Entity profiling, gap analysis, business rules'],['◇','Map and execute','Schema mapping into Orion via Data Factory'],['✓','Reconcile and sign off','Independent financial reconciliation']].map(function(x){return '<div class="l-row"><b>'+x[0]+'</b><div><strong>'+x[1]+'</strong><span>'+x[2]+'</span></div><span>→</span></div>'}).join('')+'</div></div>'
+ +'<div class="l-flow">'+[['◉','Load and inspect','Legacy, Schwab, Amplify, Black Diamond'],['✦','Discover and author rules','Entity profiling, gap analysis, business rules'],['◇','Map and execute','Schema mapping into Orion via Data Factory'],['✓','Reconcile and sign off','Independent financial reconciliation']].map(function(x){return '<div class="l-row"><b>'+x[0]+'</b><div><strong>'+x[1]+'</strong><span>'+x[2]+'</span></div><span>→</span></div>'}).join('')+'</div></div>'
  +'<div class="l-foot"><span>'+esc(w.hostname)+'</span>'+(w.poweredByVisible?'<span>Powered by '+esc(w.vendor)+'</span>':'')+'</div></aside>'
  +'<main class="l-main"><div class="l-card" id="loginForm"><span class="ey">Data Migration</span><h2>Continue to Data Migration</h2><p class="lead">You signed in once to the suite with '+esc(idp)+'. Data Migration has its own address, but it uses that same session, so there is no second password.</p>'
  +'<div class="idc"><span class="av">'+initials(XS.PEOPLE[r])+'</span><span><strong>'+esc(XS.PEOPLE[r])+'</strong><small>'+esc(XS.ROLES[r])+' · '+esc(w.deployedFor)+'</small></span></div>'
@@ -709,7 +709,7 @@ function vLogin(){var w=WL(),r=XS.role();
  +'<button type="button" class="btn p" id="ssoBtn" style="width:100%;justify-content:center;padding:12px">Continue as '+esc(XS.PEOPLE[r])+' →</button>'
  +'<div class="hint"><b>Mock environment.</b> The role comes from the demo selector in the top bar. In a real deployment there is no selector: your role is read from your directory group when you sign in to the suite.</div>'
  +'<p class="fh" style="text-align:center;margin:14px 0 0">'+esc(w.footerNote)+' · ENV UAT</p></div></main></div>'}
-function enter(){XS.set('xodus.dm.session',JSON.stringify({id:SEEDED[XS.role()],method:'sso'}),true);render()}
+function enter(){XS.set('dm.dm.session',JSON.stringify({id:SEEDED[XS.role()],method:'sso'}),true);render()}
 /* ================= shell ================= */
 function pbar(){var w=inWS()?WS():null,ctx;
  if(V.view=='platform')ctx='<div class="pb-ctx"><span>Scope</span><b>Platform configuration</b></div>';
@@ -796,7 +796,7 @@ var SRC={M1:'01 Loader & Inspector',M2:'02 Discovery',M3:'03 Business Rules',M4:
 function XSb(){return XS.state().bundle}
 function plp(cls,t){return '<span class="pill '+cls+'">'+t+'</span>'}
 function bundleList(){var o=[];['M1','M2','M3','M4','M5','M6','M7','M8','M9'].forEach(function(id){STG[id].arts.forEach(function(a,k){o.push({id:id,k:k,a:a})})});return o}
-function bundleHash(){var B=XSb();return hash8('bundle'+B.v)+hash8('xodus'+B.v)}
+function bundleHash(){var B=XSb();return hash8('bundle'+B.v)+hash8('dm'+B.v)}
 function artState(id){var B=XSb();if(B.pub)return['Published','approved'];
  if(id=='M8'||id=='M9'){return XS.gate('M6').st=='review'?['Ready for review','review']:['Not generated','queued']}
  var st=XS.gate(id).st;return st=='approved'?['Approved','approved']:st=='review'?['Ready for review','review']:st=='running'?['Generating','running']:['Not generated','queued']}
@@ -896,7 +896,7 @@ function vCommand(){var w=WS(),S=XS.state(),B=S.bundle,rs=S.runs;
    +row('Artifact bundle',function(d,r){return 'v'+r.ver})+row('Duration',function(d){return d.dur})+row('Rows loaded',function(d){return fmt(d.rout)})+row('Rows rejected',function(d){return d.rej})+row('Rules passed',function(d){return d.pass+' / '+d.total})+row('Blocker rules failing',function(d){return d.fails})+row('Reconciled within tolerance',function(d){return d.rok+' / '+d.rtot})+'</tbody></table></div></div>'}
  var evs=d?d.ev.slice().reverse():[{t:tmAdd(sel.at,0),sv:'info',m:'Run started with bundle v'+sel.ver}];
  var dep=bundleList().map(function(it){return '<tr><td class="mono">'+esc(it.a.n)+'</td><td><span class="chip">'+esc(it.a.t)+'</span></td><td class="mono">v'+B.v+'</td><td class="mono">'+hash8(it.a.n+'v'+B.v)+'</td></tr>'}).join('');
- var hl=[['Integration runtime','shir-simplicity-01','Online'],['Data Factory','adf-simplicity-uat','Succeeded'],['Storage account',P().storage.primaryAccount,'Reachable'],['Target connector',M().target.system+' APIs','Connected'],['Telemetry sink',P().security.auditSink,'Receiving'],['Last heartbeat','8 seconds ago','Healthy']].map(function(h){return '<div class="hl"><span><b style="color:var(--head)">'+h[0]+'</b><br><span class="mono" style="font-size:11.5px;color:var(--muted)">'+esc(h[1])+'</span></span><span class="pill approved">'+h[2]+'</span></div>'}).join('');
+ var hl=[['Integration runtime','shir-target-01','Online'],['Data Factory','adf-target-uat','Succeeded'],['Storage account',P().storage.primaryAccount,'Reachable'],['Target connector',M().target.system+' APIs','Connected'],['Telemetry sink',P().security.auditSink,'Receiving'],['Last heartbeat','8 seconds ago','Healthy']].map(function(h){return '<div class="hl"><span><b style="color:var(--head)">'+h[0]+'</b><br><span class="mono" style="font-size:11.5px;color:var(--muted)">'+esc(h[1])+'</span></span><span class="pill approved">'+h[2]+'</span></div>'}).join('');
  return intro+'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px"><b style="font-size:13px">Run</b>'+runSel+'<span class="sp" style="flex:1"></span><button class="btn g" data-s="M8" type="button">Go to the data plane to start a run</button></div>'+kp+zone
  +'<div class="two"><div style="display:grid;gap:16px;align-content:start">'+triH
  +'<div class="card"><h3>Event stream · '+esc(sel.id)+'</h3><p class="d">Latest first.</p><ul class="evs">'+evs.map(function(e){return '<li><time>'+e.t+'</time><span class="'+(e.sv=='warn'?'w':'')+'">'+(e.sv=='warn'?'Warning · ':'')+esc(e.m)+'</span></li>'}).join('')+'</ul></div></div>'
@@ -1015,7 +1015,7 @@ function vDraft(){var w=WS(),rd=readiness(w),il=XS.role()=='IL',arch=w.status=='
  +(arch?'<div class="exc">This workspace is archived. It is read-only and kept for audit.</div>':'')
  +'<div class="kpis"><div class="kpi"><small>Status</small><b style="font-size:20px;margin-top:8px">'+STAT[w.status]+'</b><span>'+esc(m.profile.code)+'</span></div><div class="kpi"><small>Setup steps</small><b>'+rd.done+' / '+rd.total+'</b><span>Complete</span></div><div class="kpi"><small>Team</small><b>'+m.team.length+'</b><span>Assigned people</span></div><div class="kpi"><small>Sources</small><b>'+m.sources.filter(function(s){return s.enabled}).length+'</b><span>Enabled</span></div></div>'
  +'<div class="card"><h3>Setup checklist</h3><p class="d">The IMO lead completes these before the first run. Select a step to go to it.</p><div class="list">'+rd.items.map(function(i){return '<button class="li" data-go="'+i.k+'" type="button"><b>'+(i.ok?'✓':'○')+'</b><span><strong>'+i.l+'</strong><span>'+i.d+'</span></span><span class="pill '+(i.ok?'approved':'queued')+'">'+(i.ok?'Done':'To do')+'</span></button>'}).join('')+'</div>'
- +(arch?'':(w.status=='ready'?'<div class="exc" style="margin-top:12px;background:var(--tint-g);color:var(--ink-g)">Ready for the first run. In the full product the run starts from here. This mock runs one live pipeline, CoreCap.</div>':(il?'<div style="margin-top:12px"><button class="btn p" data-act="markready" type="button"'+(rd.done==rd.total?'':' disabled')+'>Mark ready for first run</button>'+(rd.done==rd.total?'':'<span class="fh" style="margin-left:10px">Finish every step first.</span>')+'</div>':'')))+'</div>'}
+ +(arch?'':(w.status=='ready'?'<div class="exc" style="margin-top:12px;background:var(--tint-g);color:var(--ink-g)">Ready for the first run. In the full product the run starts from here. This mock runs one live pipeline, Legacy.</div>':(il?'<div style="margin-top:12px"><button class="btn p" data-act="markready" type="button"'+(rd.done==rd.total?'':' disabled')+'>Mark ready for first run</button>'+(rd.done==rd.total?'':'<span class="fh" style="margin-left:10px">Finish every step first.</span>')+'</div>':'')))+'</div>'}
 function vOverview(){return WS().status=='running'?vRun():vDraft()}
 /* ================= team ================= */
 var TEAMSCOPE={'IMO lead':'Owns this workspace and its configuration. Owns cutover readiness.','Migration Analyst':'Works the pipeline stages and owns gates 01 to 07. Co-signs the ADF execution.','Validation Specialist':'Owns data-level validation. Creates and generates validation rules. Owns target validation and co-signs the ADF execution.','Compliance reviewer':'Reads evidence and the audit trail. Read-only.'};
@@ -1025,7 +1025,7 @@ function vTeam(){var me=XS.PEOPLE[XS.role()],canEdit=EDIT('migration');
  return head('Team and access','Who can do what in this workspace','Your suite role comes from your security group and gets you into Data Migration. Assignment to a workspace decides where you work. The same person can sit on several workspaces.')
  +'<div class="card"><h3>Your access</h3><p class="d">Signed in once at the suite. Roles come from security groups defined for the whole suite, not from a second login.</p><div class="idc" style="margin:0"><span class="av">'+initials(me)+'</span><span><strong>'+esc(me)+'</strong><small>Suite role: '+esc(XS.ROLES[XS.role()])+' · Workspace: '+esc(M().profile.name)+'</small></span></div></div>'
  +'<div class="card"><h3>'+esc(M().profile.name)+' team</h3><p class="d">Assigned per workspace. A change here applies only to this migration.</p><div class="tw">'+(rows||'<div class="empty">Nobody is assigned yet.</div>')+'</div>'
- +(canEdit?'<div class="tmf"><div class="field"><label for="tmn">Name</label><input class="input" id="tmn" placeholder="Full name"></div><div class="field"><label for="tme">Email</label><input class="input" id="tme" placeholder="name@simplicitygroup.com"></div><div class="field"><label for="tmr">Workspace role</label><select class="input" id="tmr">'+opts+'</select></div><button class="btn p" type="button" data-act="addmember" style="margin-bottom:12px">Assign</button></div><div class="fh">Assignments are part of the workspace configuration. Save them from the bar at the bottom.</div>':'<div class="lockn" style="margin-top:12px">View only. The IMO lead assigns people to this workspace.</div>')+'</div>'
+ +(canEdit?'<div class="tmf"><div class="field"><label for="tmn">Name</label><input class="input" id="tmn" placeholder="Full name"></div><div class="field"><label for="tme">Email</label><input class="input" id="tme" placeholder="name@targetgroup.com"></div><div class="field"><label for="tmr">Workspace role</label><select class="input" id="tmr">'+opts+'</select></div><button class="btn p" type="button" data-act="addmember" style="margin-bottom:12px">Assign</button></div><div class="fh">Assignments are part of the workspace configuration. Save them from the bar at the bottom.</div>':'<div class="lockn" style="margin-top:12px">View only. The IMO lead assigns people to this workspace.</div>')+'</div>'
  +'<div class="card"><h3>What each role does here</h3><div class="tw"><table><thead><tr><th>Role</th><th>In this workspace</th></tr></thead><tbody>'+Object.keys(TEAMSCOPE).map(function(k){return '<tr><td><b>'+k+'</b></td><td>'+TEAMSCOPE[k]+'</td></tr>'}).join('')+'<tr><td><b>Platform Admin</b></td><td>No access. Works at the platform level only.</td></tr></tbody></table></div></div>'}
 /* ================= validation rules ================= */
 var VENT=['Households','Accounts','Positions','Transactions','Cost basis lots','Performance series'];
@@ -1116,7 +1116,7 @@ function toast(m){XS.toast(m)}
 /* ================= events ================= */
 document.addEventListener('click',function(e){var t=e.target;
  if(t.closest('#ssoBtn')){toast('Redirecting to the identity provider…');setTimeout(enter,500);return}
- if(t.closest('#signout')){try{sessionStorage.removeItem('xodus.dm.session')}catch(x){}XS.set('xodus.dm.session','null',true);render();return}
+ if(t.closest('#signout')){try{sessionStorage.removeItem('dm.dm.session')}catch(x){}XS.set('dm.dm.session','null',true);render();return}
  var v=t.closest('[data-v]');if(v){V.view=v.dataset.v;V.confirm='';V.edit={};if(V.view=='platform'){V.level='platform';V.sec='brand';V.home.platform=true}if(V.view=='config'){V.level='migration';V.sec='profile';V.home.migration=true}render();window.scrollTo({top:0});return}
  var go=t.closest('[data-go]');if(go){if(go.dataset.go=='team'){V.view='team'}else{V.view='config';V.level='migration';openSec('migration',go.dataset.go)}render();window.scrollTo({top:0});return}
  var rl=t.closest('[data-rule]');if(rl&&XS.role()=='VS'){var rs=rulesOf(),i=+rl.dataset.i,a0=rl.dataset.rule;if(a0=='accept'||a0=='activate')rs[i].status='Active';else if(a0=='retire')rs[i].status='Retired';else if(a0=='reject'||a0=='delete')rs.splice(i,1);render();return}
@@ -1142,7 +1142,7 @@ document.addEventListener('click',function(e){var t=e.target;
   var firm=document.getElementById('nw-firm').value.trim()||nm,wave=document.getElementById('nw-wave').value.trim()||'Wave 1',env=document.getElementById('nw-env').value,cut=document.getElementById('nw-cut').value;
   var t=clone(DEF.workspaces[0].migration),code=(nm.replace(/[^A-Za-z ]/g,'').split(/\s+/).filter(Boolean).slice(0,2).map(function(x){return x.slice(0,7)}).join('-')||'NEW').toUpperCase()+'-W'+((wave.match(/\d+/)||['1'])[0]);
   t.profile={name:nm,code:code,firm:firm,wave:wave,owner:XS.PEOPLE.IL,environment:env,cutover:cut,description:'',type:'parallel-run'};
-  t.sources.forEach(function(x){x.enabled=false});t.zones.prefix=code.toLowerCase();t.team=[{initials:'AC',name:XS.PEOPLE.IL,email:'avery.chen@simplicitygroup.com',role:'IMO lead',scope:'Workspace owner'}];t.validation={rules:[]};
+  t.sources.forEach(function(x){x.enabled=false});t.zones.prefix=code.toLowerCase();t.team=[{initials:'AC',name:XS.PEOPLE.IL,email:'avery.chen@targetgroup.com',role:'IMO lead',scope:'Workspace owner'}];t.validation={rules:[]};
   var id='ws-'+Date.now();work.workspaces.push({id:id,status:'draft',migration:t});V.newws=false;V.ws=id;V.view='config';V.level='migration';openSec('migration','profile');toast('Draft workspace created');render();return}
  if(act=='openws'){V.ws=a.dataset.id;V.view='overview';render();window.scrollTo({top:0});return}
  if(act=='editws'){V.ws=a.dataset.id;V.view='config';V.level='migration';openSec('migration','profile');render();window.scrollTo({top:0});return}
@@ -1153,14 +1153,14 @@ document.addEventListener('click',function(e){var t=e.target;
  if(act=='markready'){var wm=WS();if(readiness(wm).done==readiness(wm).total){wm.status='ready';toast('Marked ready for the first run');render()}return}
  if(act=='genrules'&&XS.role()=='VS'){var rs2=rulesOf(),add=0;VGEN.forEach(function(g){if(!rs2.some(function(r){return r.name==g.name})){rs2.push({id:nextRuleId(),name:g.name,entity:g.entity,measure:g.measure,tol:g.tol,sev:g.sev,source:'Generated',status:'Proposed'});add++}});toast(add?('The agent proposed '+add+' rule'+(add==1?'':'s')):'No new rules to propose');render();return}
  if(act=='addrule'&&XS.role()=='VS'){var rn=document.getElementById('vr-name').value.trim();if(!rn){toast('Enter a rule name');return}rulesOf().push({id:nextRuleId(),name:rn,entity:document.getElementById('vr-ent').value,measure:document.getElementById('vr-mea').value,tol:document.getElementById('vr-tol').value.trim()||'exact',sev:document.getElementById('vr-sev').value,source:'Authored',status:'Active'});toast('Rule added');render();return}
- if(act=='addmember'){var nm=document.getElementById('tmn').value.trim(),em=document.getElementById('tme').value.trim(),rl=document.getElementById('tmr').value;if(!nm){toast('Enter a name');return}M().team.push({initials:initials(nm),name:nm,email:em||(nm.toLowerCase().replace(/\s+/g,'.')+'@simplicitygroup.com'),role:rl,scope:TEAMSCOPE[rl]||''});render();return}
+ if(act=='addmember'){var nm=document.getElementById('tmn').value.trim(),em=document.getElementById('tme').value.trim(),rl=document.getElementById('tmr').value;if(!nm){toast('Enter a name');return}M().team.push({initials:initials(nm),name:nm,email:em||(nm.toLowerCase().replace(/\s+/g,'.')+'@targetgroup.com'),role:rl,scope:TEAMSCOPE[rl]||''});render();return}
  if(act=='rmmember'){M().team.splice(+a.dataset.i,1);render();return}
  if(act=='approve'){var res=XS.approve(id,r);toast(res.msg);render();return}
  if(act=='changes'){XS.changes(id,r);toast('Sent back to the agent');render();return}
  if(act=='finish'){XS.finish(id);toast('Agent finished. Ready for review.');render();return}
- if(act=='save'){saved=clone(work);XS.set('xodus.dm.cfg2',JSON.stringify(saved));toast('Saved');saveBar();return}
+ if(act=='save'){saved=clone(work);XS.set('dm.dm.cfg2',JSON.stringify(saved));toast('Saved');saveBar();return}
  if(act=='discard'){work=clone(saved);render();return}
- if(act=='reset'){if(V.view=='platform'){work.platform=clone(DEF.platform)}else if(WS()){var tpl=clone(DEF.workspaces[0].migration);if(WS().id!='ws-corecap'){tpl.profile=WS().migration.profile;tpl.team=WS().migration.team;tpl.validation=WS().migration.validation;tpl.sources.forEach(function(x){x.enabled=false})}WS().migration=tpl}toast('Reset. Save to keep it.');render();return}
+ if(act=='reset'){if(V.view=='platform'){work.platform=clone(DEF.platform)}else if(WS()){var tpl=clone(DEF.workspaces[0].migration);if(WS().id!='ws-legacy'){tpl.profile=WS().migration.profile;tpl.team=WS().migration.team;tpl.validation=WS().migration.validation;tpl.sources.forEach(function(x){x.enabled=false})}WS().migration=tpl}toast('Reset. Save to keep it.');render();return}
  if(act=='export'){showJson();return}
  if(act=='closemodal'){document.getElementById('modalHost').innerHTML='';return}
  if(act=='copyjson'){var tx=document.getElementById('jsonpre').textContent;try{navigator.clipboard.writeText(tx).then(function(){toast('Copied')},function(){toast('Select the text to copy')})}catch(x){toast('Select the text to copy')}}});

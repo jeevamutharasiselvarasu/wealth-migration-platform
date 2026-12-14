@@ -128,10 +128,10 @@ def load_sample_migration(app, user: Dict[str, str]) -> Dict[str, Any]:
     knowledge_items = manifest.get("knowledge_files") or [
         {"path": setup.get("knowledge_schema_ref", ""), "category": "data_dictionary"},
         {"path": setup.get("knowledge_rules_ref", ""), "category": "transformation_rule"},
-        {"path": "tests/fixtures/knowledge/corecap_business_rules.md", "category": "business_rules"},
-        {"path": "tests/fixtures/knowledge/corecap_source_dictionary.json", "category": "data_dictionary"},
-        {"path": "tests/fixtures/knowledge/simplicity_target_layouts.json", "category": "target_schema"},
-        {"path": "tests/fixtures/knowledge/corecap_migration_decisions.md", "category": "source_analysis"},
+        {"path": "tests/fixtures/knowledge/legacy_business_rules.md", "category": "business_rules"},
+        {"path": "tests/fixtures/knowledge/legacy_source_dictionary.json", "category": "data_dictionary"},
+        {"path": "tests/fixtures/knowledge/target_layouts.json", "category": "target_schema"},
+        {"path": "tests/fixtures/knowledge/legacy_migration_decisions.md", "category": "source_analysis"},
     ]
     registered_knowledge = []
     for item in knowledge_items:
@@ -203,7 +203,7 @@ def seed_confirmed_target(app) -> None:
         conn.execute("DELETE FROM target_system_models")
         conn.execute("INSERT INTO target_system_models (config_key, target_name, connector_type, endpoint, scope_tables, include_code_lists, owner, status, "
                      "connection_checked_utc, connection_detail, schema_hash, inferred_model, configured_by, configured_utc, inferred_utc, confirmed_by, confirmed_utc) "
-                     "VALUES ('', 'Simplicity', 'AZURE_SQL', 'azure-sql://test/Simplicity/simplicity', '[]', 1, '', 'CONFIRMED', ?, 'test', ?, ?, 'test', ?, ?, 'test', ?)",
+                     "VALUES ('', 'Target', 'AZURE_SQL', 'azure-sql://test/Target/target', '[]', 1, '', 'CONFIRMED', ?, 'test', ?, ?, 'test', ?, ?, 'test', ?)",
                      (now, model["schema_hash"], json.dumps(model), now, now, now))
         conn.commit()
     finally:

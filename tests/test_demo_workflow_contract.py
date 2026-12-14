@@ -81,10 +81,10 @@ def test_demo_load_route_registers_sources_and_knowledge_across_restart(tmp_path
     assert response.status_code == 303
     assert response.headers["location"].startswith("/?notice=")
     migration_id = state.questionnaire_data["migration_id"]
-    assert state.questionnaire_data["migration_setup"]["target_system"] == "Simplicity"
+    assert state.questionnaire_data["migration_setup"]["target_system"] == "Target"
     assert sum(len(files) for files in state.entity_source_files.values()) == 9
     assert len(state.firm_knowledge_docs) == 6
-    assert any(d["category"] == "business_rules" and d["filename"] == "corecap_business_rules.md" and d["full_text"] for d in state.firm_knowledge_docs)
+    assert any(d["category"] == "business_rules" and d["filename"] == "legacy_business_rules.md" and d["full_text"] for d in state.firm_knowledge_docs)
 
     events = read_events(migration_id, limit=5000)
     source_events = [event for event in events if event["event_type"] == "SOURCE_FILE_UPLOADED"]
@@ -105,7 +105,7 @@ def test_demo_load_route_registers_sources_and_knowledge_across_restart(tmp_path
 
     restarted = WorkspaceStateStore()
     assert restarted.questionnaire_data["migration_id"] == migration_id
-    assert restarted.questionnaire_data["migration_setup"]["target_system"] == "Simplicity"
+    assert restarted.questionnaire_data["migration_setup"]["target_system"] == "Target"
     assert sum(len(files) for files in restarted.entity_source_files.values()) == 9
     assert len(restarted.firm_knowledge_docs) == 6
     assert restarted.generated_dashboard["knowledge_asset_count"] == 6
@@ -146,10 +146,10 @@ def test_manual_migration_setup_survives_restart(tmp_path, monkeypatch):
             return await client.post(
                 "/api/migration/setup",
                 content=urlencode([
-                    ("migration_name", "CoreCap to Simplicity"),
-                    ("source_firm", "CoreCap"),
-                    ("target_system", "Simplicity"),
-                    ("canonical_version", "Simplicity-MCL-v1"),
+                    ("migration_name", "Legacy to Target"),
+                    ("source_firm", "Legacy"),
+                    ("target_system", "Target"),
+                    ("canonical_version", "Target-MCL-v1"),
                     ("source_acquisition", "SAMPLE_FILES"),
                     ("entities", "Account"),
                     ("entities", "Client"),
@@ -166,8 +166,8 @@ def test_manual_migration_setup_survives_restart(tmp_path, monkeypatch):
 
     restarted = WorkspaceStateStore()
     assert restarted.questionnaire_data["migration_id"] == migration_id
-    assert restarted.questionnaire_data["migration_setup"]["target_system"] == "Simplicity"
-    assert restarted.questionnaire_data["migration_setup"]["canonical_version"] == "Simplicity-MCL-v1"
+    assert restarted.questionnaire_data["migration_setup"]["target_system"] == "Target"
+    assert restarted.questionnaire_data["migration_setup"]["canonical_version"] == "Target-MCL-v1"
     assert restarted.entity_scopes["Account"] == "PENDING_DISCOVERY"
     assert restarted.entity_scopes["Client"] == "PENDING_DISCOVERY"
     assert restarted.entity_scopes["Household"] == "PENDING_DISCOVERY"
@@ -198,15 +198,15 @@ def test_live_inference_confirmation_moves_file_and_survives_restart(tmp_path, m
 
     state = WorkspaceStateStore()
     migration_id = "MIG-LIVE-RECLASSIFICATION"
-    setup = {"entities": ["Account", "Client", "Household"], "target_system": "Simplicity"}
+    setup = {"entities": ["Account", "Client", "Household"], "target_system": "Target"}
     state.questionnaire_data.update({
         "migration_id": migration_id,
         "migration_setup": setup,
-        "target_system": "Simplicity",
+        "target_system": "Target",
     })
     publish_event(
         "MIGRATION_CONTEXT_UPDATED", migration_id, "migration", migration_id,
-        {"migration_id": migration_id, "migration_setup": setup, "target_system": "Simplicity"},
+        {"migration_id": migration_id, "migration_setup": setup, "target_system": "Target"},
         "Data Steward",
     )
     publish_event(
@@ -298,23 +298,23 @@ def test_http_source_to_mapping_review_and_reconciliation_journey(tmp_path, monk
     state = WorkspaceStateStore()
     migration_id = "MIG-HTTP-MAPPING-JOURNEY"
     setup = {
-        "migration_name": "CoreCap to Simplicity",
-        "source_details": "CoreCap",
-        "target_system": "Simplicity",
-        "canonical_version": "Simplicity-MCL-v1",
+        "migration_name": "Legacy to Target",
+        "source_details": "Legacy",
+        "target_system": "Target",
+        "canonical_version": "Target-MCL-v1",
         "entities": ["Account"],
     }
     state.questionnaire_data.update({
         "migration_id": migration_id,
         "migration_setup": setup,
-        "target_system": "Simplicity",
-        "firm_name": "CoreCap to Simplicity",
+        "target_system": "Target",
+        "firm_name": "Legacy to Target",
     })
     state.entity_scopes["Account"] = "PENDING_DISCOVERY"
     publish_event(
         "MIGRATION_CONTEXT_UPDATED", migration_id, "migration", migration_id,
-        {"migration_id": migration_id, "migration_setup": setup, "target_system": "Simplicity",
-         "firm_name": "CoreCap to Simplicity"},
+        {"migration_id": migration_id, "migration_setup": setup, "target_system": "Target",
+         "firm_name": "Legacy to Target"},
         "Data Steward",
     )
     publish_event(
@@ -477,12 +477,12 @@ def test_client_bulk_mapping_approval_is_atomic_and_error_popup_keeps_review_anc
     migration_id = "MIG-CLIENT-BULK-ATOMIC"
     state.questionnaire_data.update({
         "migration_id": migration_id,
-        "target_system": "Simplicity",
+        "target_system": "Target",
         "migration_setup": {
             "migration_id": migration_id,
-            "migration_name": "CoreCap to Simplicity",
-            "source_details": "CoreCap",
-            "target_system": "Simplicity",
+            "migration_name": "Legacy to Target",
+            "source_details": "Legacy",
+            "target_system": "Target",
             "entities": ["Account", "Client", "Household"],
         },
     })

@@ -11,22 +11,22 @@ SIMULATED_BANNER = "SIMULATED AZURE VALUES - not a real environment. Do not depl
 
 
 def simulated_environment(migration_id: str) -> Dict[str, Any]:
-    slug = "".join(ch.lower() for ch in migration_id if ch.isalnum())[:12] or "xodus"
+    slug = "".join(ch.lower() for ch in migration_id if ch.isalnum())[:12] or "dm"
     return {
         "simulated": True,
         "banner": SIMULATED_BANNER,
         "subscriptionId": "00000000-0000-0000-0000-000000000000",
         "tenantId": "11111111-1111-1111-1111-111111111111",
-        "resourceGroup": "rg-xodus-sim",
+        "resourceGroup": "rg-dm-sim",
         "location": "eastus",
-        "factoryName": "adf-xodus-sim",
-        "storageAccount": "stxodussim",
-        "storageDfsUrl": "https://stxodussim.dfs.core.windows.net",
+        "factoryName": "adf-dm-sim",
+        "storageAccount": "stdmsim",
+        "storageDfsUrl": "https://stdmsim.dfs.core.windows.net",
         "stagingContainer": "canonical-staging",
         "stagingFolder": f"{slug}",
-        "sqlServer": "sql-xodus-sim.database.windows.net",
-        "sqlDatabase": "simplicity_target_sim",
+        "sqlServer": "sql-dm-sim.database.windows.net",
+        "sqlDatabase": "target_sim",
         "sqlSchema": "dbo",
-        "keyVaultUrl": "https://kv-xodus-sim.vault.azure.net/",
-        "keyVaultSqlSecretName": "simplicity-sql-connection-string",
+        "keyVaultUrl": "https://kv-dm-sim.vault.azure.net/",
+        "keyVaultSqlSecretName": "target-sql-connection-string",
     }

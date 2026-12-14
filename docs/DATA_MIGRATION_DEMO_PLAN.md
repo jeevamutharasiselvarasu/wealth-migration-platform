@@ -14,7 +14,7 @@ A neutral, firm-agnostic data-migration product demo for acquisition and migrati
 
 ## Phases
 
-1. **Rebrand.** Remove Xodus, Simplicity, CoreCap, Wealthy Labs from UI, config, deploy SQL, Docker names and docs. Final grep check proves nothing is left.
+1. **Rebrand.** Remove all firm and product-specific names from the UI, config, deploy SQL, Docker names and docs. Final grep check proves nothing is left.
 2. **Demo dataset.** Six entities (Account, Advisor, Client, Household, Model, Transaction) generated from one script into `demo_data/`. Deliberately messy: several files per entity, different column names, date formats and code spellings, advisors from two systems, transactions as CSV and Excel, plus a vendor return file that supplies the rep ID.
 3. **Business-rules document.** Plain English, written the way people talk. Example: take the account number and the advisor's branch code, send them to the vendor, and the vendor's returned column X is the rep ID.
 4. **LLM rule inference with citations.** Structured proposals (entity, field, sources, steps, confidence), each stored with the exact source line, document and position. The UI shows "this rule came from this line."

@@ -8,7 +8,7 @@ from control_plane.services import target_adapter as ta
 from control_plane.services import target_mapping as tm
 from control_plane.services import target_validation as tv
 from control_plane.services.firm_config import P0_ENTITIES, load_firm_config
-from tests.test_xodus_pipelines import ENTITIES, RAW, build
+from tests.test_dm_pipelines import ENTITIES, RAW, build
 from ui.role_policy import admin_may_view, allowed_roles_for
 
 
@@ -32,7 +32,7 @@ CLIENTS = [
 def test_the_five_entities_are_in_the_canonical_config():
     cfg = load_firm_config()
     assert P0_ENTITIES[:5] == ("Account", "Client", "Household", "Advisor", "AccountRole") and set(cfg.entities) == set(P0_ENTITIES)
-    assert set(P0_ENTITIES[5:]) == {"Model", "ModelWeight", "AccountAllocation", "AccountGainLoss", "Strategy", "AccountSleeve", "AccountPerformance"}  # SPARC entities, added with the CoreCap to Simplicity spec
+    assert set(P0_ENTITIES[5:]) == {"Model", "ModelWeight", "AccountAllocation", "AccountGainLoss", "Strategy", "AccountSleeve", "AccountPerformance"}  # SPARC entities, added with the Legacy to Target spec
     assert [f.name for f in cfg.entities["Advisor"].fields if f.is_key] == ["ADVISOR_ID"]
     assert not any(f.is_key for f in cfg.entities["AccountRole"].fields)  # a client may hold several roles on one account: no single key
 
@@ -66,21 +66,21 @@ def test_rules_are_proposed_only_when_their_fields_are_filled_and_decided_by_a_p
 
 
 def test_generated_sql_resolves_clients_repoints_roles_and_derives_account_roles():
-    clients = {"files": ["corecap_household_contacts.csv"], "key": "CLIENT_ID", "derivations": [], "resolution": [["TAX_ID"]],
+    clients = {"files": ["legacy_household_contacts.csv"], "key": "CLIENT_ID", "derivations": [], "resolution": [["TAX_ID"]],
                "canonical_fields": ["CLIENT_ID", "TAX_ID", "HH_ID", "HH_ORDER"],
                "mappings": {"ContactId": {"canonical_field": "CLIENT_ID", "expression": "DIRECT_COPY"}, "TaxId": {"canonical_field": "TAX_ID", "expression": "DIRECT_COPY"},
                             "HouseholdId": {"canonical_field": "HH_ID", "expression": "DIRECT_COPY"}, "HouseholdOrder": {"canonical_field": "HH_ORDER", "expression": "DIRECT_COPY"}}}
     roles = {"files": [], "mappings": {}, "derivations": [], "key": None, "derived": er.method("AccountRole"), "canonical_fields": ["ACCT_NUM", "CLIENT_ID", "ROLE", "ROLE_ORDER"]}
-    raw = RAW + [{"file_name": "corecap_household_contacts.csv", "columns": ["ContactId", "TaxId", "HouseholdId", "HouseholdOrder"]}]
+    raw = RAW + [{"file_name": "legacy_household_contacts.csv", "columns": ["ContactId", "TaxId", "HouseholdId", "HouseholdOrder"]}]
     pkg = build(entities={**ENTITIES, "Client": clients, "AccountRole": roles}, raw_files=raw, load_order=["Household", "Account", "Client", "AccountRole"])
-    sql = pkg["files"]["sql/xodus_mig00a1a6577b.sql"]
-    assert "CREATE TABLE [xodus_canon].[mig00a1a6577b_Client_xref]" in sql
-    assert "INSERT INTO [xodus_canon].[mig00a1a6577b_Client_xref] ([source_key], [survivor_key], [xodus_batch_id], [xodus_run_id])" in sql
-    assert "DELETE c FROM [xodus_canon].[mig00a1a6577b_Client] AS c JOIN #er AS e ON e.[k] = c.[CLIENT_ID] WHERE e.[g] <> e.[k];" in sql
+    sql = pkg["files"]["sql/dm_mig00a1a6577b.sql"]
+    assert "CREATE TABLE [dm_canon].[mig00a1a6577b_Client_xref]" in sql
+    assert "INSERT INTO [dm_canon].[mig00a1a6577b_Client_xref] ([source_key], [survivor_key], [dm_batch_id], [dm_run_id])" in sql
+    assert "DELETE c FROM [dm_canon].[mig00a1a6577b_Client] AS c JOIN #er AS e ON e.[k] = c.[CLIENT_ID] WHERE e.[g] <> e.[k];" in sql
     assert "IN (N'', N'REDACTED', N'NA', N'NULL', N'NONE', N'UNKNOWN') THEN NULL" in sql  # masked values never match
-    assert ("SELECT a.[ACCT_NUM], h.[CLIENT_ID], N'OWNER', N'1', @BatchId, @RunId FROM [xodus_canon].[mig00a1a6577b_Account] AS a JOIN "
-            "(SELECT [HH_ID], MIN([CLIENT_ID]) AS [CLIENT_ID] FROM [xodus_canon].[mig00a1a6577b_Client]") in sql
-    assert ("UPDATE c SET c.[CLIENT_ID] = x.[survivor_key] FROM [xodus_canon].[mig00a1a6577b_AccountRole] AS c JOIN [xodus_canon].[mig00a1a6577b_Client_xref] AS x") in sql
+    assert ("SELECT a.[ACCT_NUM], h.[CLIENT_ID], N'OWNER', N'1', @BatchId, @RunId FROM [dm_canon].[mig00a1a6577b_Account] AS a JOIN "
+            "(SELECT [HH_ID], MIN([CLIENT_ID]) AS [CLIENT_ID] FROM [dm_canon].[mig00a1a6577b_Client]") in sql
+    assert ("UPDATE c SET c.[CLIENT_ID] = x.[survivor_key] FROM [dm_canon].[mig00a1a6577b_AccountRole] AS c JOIN [dm_canon].[mig00a1a6577b_Client_xref] AS x") in sql
     assert pkg["manifest"]["canonical"]["Client"]["xref"] == "mig00a1a6577b_Client_xref"
     assert pkg["manifest"]["canonical"]["AccountRole"]["derived"] == er.method("AccountRole")
     with pytest.raises(ValueError, match="loaded before AccountRole"):
@@ -88,7 +88,7 @@ def test_generated_sql_resolves_clients_repoints_roles_and_derives_account_roles
 
 
 def test_stage_10_checks_that_no_match_value_is_still_shared():
-    plan = tv.build_plan(schema="xodus_mirror", staging_schema="xodus_canon", entities={"Client": {
+    plan = tv.build_plan(schema="dm_mirror", staging_schema="dm_canon", entities={"Client": {
         "staging_table": "s_Client", "expected_rows": None, "key": "CLIENT_ID", "tables": {}, "resolution": [["TAX_ID"]]}})
     p = next(x for x in plan if x["check"] == "DUPLICATES_RESOLVED")
     assert p["field"] == "TAX_ID" and "HAVING COUNT(*) > 1" in p["sql"] and "CAST(c.[CLIENT_ID] AS nvarchar(400))" in p["keys_sql"]
@@ -96,7 +96,7 @@ def test_stage_10_checks_that_no_match_value_is_still_shared():
     assert c["status"] == "FAIL" and "2 match value(s)" in c["detail"]
 
 
-SPEC = {"target_system": "Simplicity", "spec_version": "v3", "entities": {"Account": {"fields": [
+SPEC = {"target_system": "Target", "spec_version": "v3", "entities": {"Account": {"fields": [
     {"name": "T.ACCOUNT_NUMBER", "table": "T", "column": "ACCOUNT_NUMBER", "source": "ACCT_NUM"},
     {"name": "T.CUSTODIAN", "table": "T", "column": "CUSTODIAN"},
     {"name": "T.NOTES", "table": "T", "column": "NOTES"}]}}}
@@ -107,15 +107,15 @@ def test_adapter_draft_decide_confirm_is_versioned_and_immutable(conn, monkeypat
     assert ta.draft(conn, SPEC, {"Account": ["ACCT_NUM", "CUSTODIAN_CODE"]}) == {"added": 3, "with_source": 1}
     with pytest.raises(ValueError, match="waiting for a decision"):
         ta.confirm(conn, SPEC, "Admin")
-    ta.decide(conn, "Simplicity", "Account", "T.ACCOUNT_NUMBER", "APPROVE", "Admin")
-    ta.decide(conn, "Simplicity", "Account", "T.CUSTODIAN", "APPROVE", "Admin", "CUSTODIAN_CODE", ["ACCT_NUM", "CUSTODIAN_CODE"])
-    ta.decide(conn, "Simplicity", "Account", "T.NOTES", "REJECT", "Admin")  # left to each migration
+    ta.decide(conn, "Target", "Account", "T.ACCOUNT_NUMBER", "APPROVE", "Admin")
+    ta.decide(conn, "Target", "Account", "T.CUSTODIAN", "APPROVE", "Admin", "CUSTODIAN_CODE", ["ACCT_NUM", "CUSTODIAN_CODE"])
+    ta.decide(conn, "Target", "Account", "T.NOTES", "REJECT", "Admin")  # left to each migration
     v1 = ta.confirm(conn, SPEC, "Admin", "first")
     assert v1["version"] == 1 and [f["target_field"] for f in v1["fields"]] == ["T.ACCOUNT_NUMBER", "T.CUSTODIAN"]
     with pytest.raises(ValueError, match="Nothing changed"):
         ta.confirm(conn, SPEC, "Admin")
     with pytest.raises(ValueError, match="not a canonical Account field"):
-        ta.decide(conn, "Simplicity", "Account", "T.NOTES", "APPROVE", "Admin", "NOPE", ["ACCT_NUM"])
+        ta.decide(conn, "Target", "Account", "T.NOTES", "APPROVE", "Admin", "NOPE", ["ACCT_NUM"])
 
 
 def test_a_migration_adopts_the_adapter_and_reviews_only_what_it_leaves_open(conn, monkeypatch):
@@ -123,16 +123,16 @@ def test_a_migration_adopts_the_adapter_and_reviews_only_what_it_leaves_open(con
     with pytest.raises(ValueError, match="No adapter is confirmed"):
         ta.adopt(conn, "MIG-1", SPEC, "Ann")
     ta.draft(conn, SPEC, {"Account": ["ACCT_NUM", "CUSTODIAN_CODE"]})
-    ta.decide(conn, "Simplicity", "Account", "T.ACCOUNT_NUMBER", "APPROVE", "Admin")
-    ta.decide(conn, "Simplicity", "Account", "T.CUSTODIAN", "APPROVE", "Admin", "CUSTODIAN_CODE")
-    ta.decide(conn, "Simplicity", "Account", "T.NOTES", "REJECT", "Admin")
+    ta.decide(conn, "Target", "Account", "T.ACCOUNT_NUMBER", "APPROVE", "Admin")
+    ta.decide(conn, "Target", "Account", "T.CUSTODIAN", "APPROVE", "Admin", "CUSTODIAN_CODE")
+    ta.decide(conn, "Target", "Account", "T.NOTES", "REJECT", "Admin")
     ta.confirm(conn, SPEC, "Admin")
     res = ta.adopt(conn, "MIG-1", SPEC, "Ann")
     assert res == {"version": 1, "applied": 2, "unchanged": 0, "open": 1}
     rows = {m["target_field"]: m for m in tm.list_mappings(conn, "MIG-1", SPEC)}
     assert rows["T.CUSTODIAN"]["status"] == "APPROVED" and rows["T.CUSTODIAN"]["canonical_field"] == "CUSTODIAN_CODE"
     assert "target adapter version 1" in rows["T.CUSTODIAN"]["review_comments"] and rows["T.NOTES"]["status"] == "PROPOSED"
-    assert ta.adopt(conn, "MIG-1", SPEC, "Ann")["unchanged"] == 2 and ta.adopted(conn, "MIG-1", "Simplicity")["version"] == 1
+    assert ta.adopt(conn, "MIG-1", SPEC, "Ann")["unchanged"] == 2 and ta.adopted(conn, "MIG-1", "Target")["version"] == 1
     with pytest.raises(ValueError, match="target model"):
         ta.adopt(conn, "MIG-1", {**SPEC, "spec_version": "v4"}, "Ann")
 
@@ -151,5 +151,5 @@ def test_a_field_rejected_in_the_seed_migration_is_never_proposed_from_the_hint(
     seed = [{"entity_name": "Account", "target_field": "T.NOTES", "canonical_field": "ACCT_NUM", "transformation_expression": "DIRECT_COPY",
              "status": "REJECTED", "migration_id": "MIG-1"}]
     ta.draft(conn, SPEC, {"Account": ["ACCT_NUM"]}, seed)
-    notes = next(r for r in ta.fields(conn, "Simplicity") if r["target_field"] == "T.NOTES")
+    notes = next(r for r in ta.fields(conn, "Target") if r["target_field"] == "T.NOTES")
     assert notes["canonical_field"] is None and notes["origin"] == "rejected in migration MIG-1"

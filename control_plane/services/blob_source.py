@@ -18,7 +18,7 @@ SOURCE_SUFFIXES = (".csv", ".tsv", ".xlsx", ".xlsm", ".xls", ".json")
 # made visible with a zero-byte marker blob; the marker is hidden from file lists.
 # sample-raw/ holds the representative sample files discovery works from; raw/ holds the firm's real data the pipeline loads.
 ZONES = ("sample-raw", "raw", "stage", "curated")
-MARKER = ".xodus-folder"
+MARKER = ".dm-folder"
 
 
 def firm_folder(source_firm: str) -> str:
@@ -46,7 +46,7 @@ def sample_prefix(source_firm: str) -> str:
 
 
 def layout_prefixes(source_firm: str, samples_only: bool = False) -> List[str]:
-    """The folders XODUS creates. With real data in its own landing container (samples_only), only the sample folders are created: XODUS never
+    """The folders Data Migration creates. With real data in its own landing container (samples_only), only the sample folders are created: Data Migration never
     creates folders in landing, staging or curated, which belong to the data platform."""
     if samples_only:
         return ["sample-raw/", sample_prefix(source_firm)]

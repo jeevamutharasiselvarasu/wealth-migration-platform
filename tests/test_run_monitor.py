@@ -60,7 +60,7 @@ def conn(tmp_path, monkeypatch):
     c = sqlite3.connect(tmp_path / "m.db")
     c.row_factory = sqlite3.Row
     st.ensure_table(c)
-    st.save(c, "Ann", {"server": "s.database.windows.net", "database_name": "xodus", "username": "u", "password_env_var": "SQL_TEST_PW", "schema_name": "simplicity"})
+    st.save(c, "Ann", {"server": "s.database.windows.net", "database_name": "dm", "username": "u", "password_env_var": "SQL_TEST_PW", "schema_name": "target"})
     monkeypatch.setenv("SQL_TEST_PW", "secret-pw")
     return c
 
@@ -97,7 +97,7 @@ def test_refresh_reads_with_a_parameterised_select_stores_the_summary_and_marks_
     out = rm.refresh(conn, "MIG-1", _connect(rows, seen))
     assert out["status"] == "SUCCEEDED" and rm.succeeded(conn, "MIG-1") and not rm.succeeded(conn, "MIG-2")
     sql, params = seen[0]
-    assert "FROM [xodus_ops].[xodus_run_log]" in sql and "<> 'PL_XODUS_Promote'" in sql and "migration_id = %s" in sql and params == ("MIG-1",)
+    assert "FROM [dm_ops].[dm_run_log]" in sql and "<> 'PL_DM_Promote'" in sql and "migration_id = %s" in sql and params == ("MIG-1",)
     assert rm.stored(conn, "MIG-1")["checked_utc"]
 
 
@@ -108,7 +108,7 @@ def test_unreadable_log_is_reported_without_the_password_and_does_not_change_the
     out = rm.refresh(conn, "MIG-1", boom)
     assert out["status"] == "UNREADABLE" and "secret-pw" not in out["error"] and rm.succeeded(conn, "MIG-1")
     def missing(cfg, pw):
-        raise RuntimeError("Invalid object name 'simplicity.xodus_run_log'.")
+        raise RuntimeError("Invalid object name 'target.dm_run_log'.")
     assert "setup pipeline" in rm.refresh(conn, "MIG-1", missing)["error"]
 
 

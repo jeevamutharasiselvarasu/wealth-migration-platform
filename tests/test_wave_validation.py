@@ -72,15 +72,15 @@ def test_a_waiver_is_attached_to_its_finding_and_only_a_failure_can_be_excepted(
 def _configured(conn, monkeypatch):
     sql_target.ensure_table(conn)
     monkeypatch.setenv("SQL_TARGET_PASSWORD", "pw")
-    sql_target.save(conn, "Ann", {"server": "s.database.windows.net", "database_name": "xodus", "username": "u", "password_env_var": "SQL_TARGET_PASSWORD", "schema_name": "simplicity"})
+    sql_target.save(conn, "Ann", {"server": "s.database.windows.net", "database_name": "dm", "username": "u", "password_env_var": "SQL_TARGET_PASSWORD", "schema_name": "target"})
 
 
-def test_the_board_is_read_from_the_xodus_database_for_one_batch(conn, monkeypatch):
+def test_the_board_is_read_from_the_dm_database_for_one_batch(conn, monkeypatch):
     _configured(conn, monkeypatch)
-    db = FakeDB([("FROM xodus_ops.xodus_entity_registry", [("Household", 0, ""), ("Account", 1, "Household")]),
-                 ("FROM xodus_ops.xodus_entity_state", [("Household", "mirror", "VALIDATED", 5, "r1", "v1", "2026-11-19")]),
-                 ("FROM xodus_ops.xodus_validation_result", [(1, 0, "Household", "KEYS_LOADED", "t", "HH", "PASS", 0, None, "ok", "BUILTIN", "2026-11-19 10:00:00")]),
-                 ("xodus_validation_row_key", []), ("xodus_wave_waiver", [])])
+    db = FakeDB([("FROM dm_ops.dm_entity_registry", [("Household", 0, ""), ("Account", 1, "Household")]),
+                 ("FROM dm_ops.dm_entity_state", [("Household", "mirror", "VALIDATED", 5, "r1", "v1", "2026-11-19")]),
+                 ("FROM dm_ops.dm_validation_result", [(1, 0, "Household", "KEYS_LOADED", "t", "HH", "PASS", 0, None, "ok", "BUILTIN", "2026-11-19 10:00:00")]),
+                 ("dm_validation_row_key", []), ("dm_wave_waiver", [])])
     board = wv.read_board(conn, "mig1", "MIG-1", "B1", connect=lambda cfg, pw: db)
     assert board["waves"][0]["status"] == "PASS" and board["waves"][1]["status"] == "PENDING"
     reads = [p for s, p in db.sql]
@@ -94,7 +94,7 @@ def test_a_waiver_is_written_with_its_approver_and_committed(conn, monkeypatch):
     ref = wv.check_ref("Advisor", "KEYS_LOADED", "t", "ADV_ID")
     wv.record_waiver(conn, "MIG-1", "B1", ref, "known gap", "Bo", connect=lambda cfg, pw: db)
     sql, params = db.sql[0]
-    assert sql.startswith("INSERT INTO xodus_ops.xodus_wave_waiver") and db.committed
+    assert sql.startswith("INSERT INTO dm_ops.dm_wave_waiver") and db.committed
     assert params == ("MIG-1", "B1", "Advisor", "KEYS_LOADED", "t", "ADV_ID", "known gap", "Bo")
     for bad in (("not a ref", "r", "Bo"), (ref, " ", "Bo"), (ref, "r", "")):
         with pytest.raises(ValueError):
@@ -152,7 +152,7 @@ def test_a_decision_is_not_kept_when_the_waiver_cannot_be_written(monkeypatch):
     conn_.commit()
 
     def down(*a, **k):
-        raise ValueError("Could not sign in to xodus")
+        raise ValueError("Could not sign in to dm")
     monkeypatch.setattr(wv, "record_waiver", down)
     monkeypatch.setattr(app_module, "get_current_user", lambda r: {"name": "Ana", "role": "Migration Analyst"})
     monkeypatch.setattr(app_module, "APPROVAL_ROLES", {"Migration Analyst"})
@@ -197,7 +197,7 @@ def test_the_board_renders_failures_row_keys_restart_and_exception_forms(monkeyp
 
 def test_failing_keys_show_the_source_file_and_row_when_they_could_be_traced():
     results = [_result(1, "Household", "KEYS_LOADED", "FAIL", "t", "HH")]
-    keys = [{"result_id": 1, "row_key": "H-9", "source_file": "raw/corecap/households.csv", "source_row": 42}, {"result_id": 1, "row_key": "H-10", "source_file": None, "source_row": None}]
+    keys = [{"result_id": 1, "row_key": "H-9", "source_file": "raw/legacy/households.csv", "source_row": 42}, {"result_id": 1, "row_key": "H-10", "source_file": None, "source_row": None}]
     board = wv.assemble("B1", REGISTRY[:1], [_state("Household", "FAILED")], results, keys, [])
     assert board["waves"][0]["entities"][0]["checks"][0]["row_keys"] == ["H-9 (households.csv row 42)", "H-10"]
 
@@ -207,7 +207,7 @@ def test_a_database_without_the_wave_tables_gets_guidance_not_the_sql_error(conn
 
     class NoTables(FakeDB):
         def execute(self, sql, params=()):
-            raise Exception("(208, b\"Invalid object name 'xodus_ops.xodus_entity_registry'.\")")
+            raise Exception("(208, b\"Invalid object name 'dm_ops.dm_entity_registry'.\")")
     with pytest.raises(ValueError, match="built before validation by wave") as e:
         wv.read_board(conn, "mig1", "MIG-1", "B1", connect=lambda cfg, pw: NoTables([]))
     assert "Generate a new package" in str(e.value) and "Invalid object name" not in str(e.value)

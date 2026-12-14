@@ -4,7 +4,7 @@
 services:
   control_plane:
     environment:
-      - XODUS_RELOAD=1
+      - DM_RELOAD=1
       - WATCHFILES_FORCE_POLLING=true
     volumes:
       - ./ui:/app/ui

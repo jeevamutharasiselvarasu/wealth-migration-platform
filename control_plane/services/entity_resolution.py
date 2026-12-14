@@ -256,7 +256,7 @@ def derive_sql(entity: str, canon: str, scope: str, ctable: str) -> str:
     sel = ", ".join(f"a.{q(p['key'])}" if sp.get("from") == "parent.key" else f"h.{q(h['key'])}" if sp.get("from") == "holder.key" else lit(sp.get("value", ""))
                     for sp in r["columns"].values())
     firsts = ", ".join(lit(x) for x in h.get("first", ["1"]))
-    return (f"INSERT INTO [{canon}].[{ctable}] ({', '.join(q(c) for c in cols)}, [xodus_batch_id], [xodus_run_id])\n"
+    return (f"INSERT INTO [{canon}].[{ctable}] ({', '.join(q(c) for c in cols)}, [dm_batch_id], [dm_run_id])\n"
             f"SELECT {sel}, @BatchId, @RunId FROM [{canon}].[{scope}_{p['entity']}] AS a JOIN "
             f"(SELECT {q(h['group'])}, MIN({q(h['key'])}) AS {q(h['key'])} FROM [{canon}].[{scope}_{h['entity']}] WHERE LTRIM(RTRIM({q(h['rank'])})) IN ({firsts}) "
             f"AND {q(h['group'])} IS NOT NULL AND {q(h['key'])} IS NOT NULL GROUP BY {q(h['group'])}) AS h ON h.{q(h['group'])} = a.{q(p['group'])} "
@@ -294,7 +294,7 @@ def sql_resolve(schema: str, table: str, xref: str, key: str, fields: List[str],
         "WITH s AS (SELECT [g], [k], ROW_NUMBER() OVER (PARTITION BY [g] ORDER BY [score] DESC, [k]) AS [rn] FROM #er)\n"
         "UPDATE e SET e.[g] = s.[k] FROM #er AS e JOIN s ON s.[g] = e.[g] AND s.[rn] = 1;",
         f"TRUNCATE TABLE {x};",
-        f"INSERT INTO {x} ([source_key], [survivor_key], [xodus_batch_id], [xodus_run_id]) SELECT [k], [g], @BatchId, @RunId FROM #er;",
+        f"INSERT INTO {x} ([source_key], [survivor_key], [dm_batch_id], [dm_run_id]) SELECT [k], [g], @BatchId, @RunId FROM #er;",
     ]
     for f in others:
         out.append(f"UPDATE c SET c.[{f}] = (SELECT TOP (1) o.[{f}] FROM {t} AS o JOIN #er AS eo ON eo.[k] = o.{k} WHERE eo.[g] = ec.[k] "

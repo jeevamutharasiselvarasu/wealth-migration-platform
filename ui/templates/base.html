@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>{{ page_title|default('Migration Workspace') }} · XODUS-AMP {{ {"dm": "Data Migration", "gov": "Governance", "tenant": "Tenant settings"}[space|default("dm")] }}</title>
-    <script>try{var t=localStorage.getItem("xodus.theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+    <title>{{ page_title|default('Migration Workspace') }} · Data Migration Workbench {{ {"dm": "Data Migration", "gov": "Governance", "tenant": "Tenant settings"}[space|default("dm")] }}</title>
+    <script>try{var t=localStorage.getItem("dm.theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/suite.css?v={{ asset_v('suite.css') }}">
     <link rel="stylesheet" href="/static/dm.css?v={{ asset_v('dm.css') }}">
-    <link rel="stylesheet" href="/static/xodus.css?v={{ asset_v('xodus.css') }}">
+    <link rel="stylesheet" href="/static/platform.css?v={{ asset_v('platform.css') }}">
     {# Fallback while pages are converted: Tailwind utilities and the previous xa-* styles keep unconverted markup working. #}
     <link rel="stylesheet" href="/static/legacy.css?v={{ asset_v('legacy.css') }}">
     <script src="https://cdn.tailwindcss.com"></script>
@@ -121,7 +121,7 @@
     {% block content %}{% endblock %}
   </main>
 </div>
-<script type="text/plain" id="xodus-blocked-post">{{ blocked_post_patterns or '' }}</script>
+<script type="text/plain" id="dm-blocked-post">{{ blocked_post_patterns or '' }}</script>
 <script>
 /* In-place actions. A POST form is sent with fetch and only the page content (top bar, rail, main) is swapped, so a click
    no longer reloads the page: scroll position, open <details> and keyboard focus area stay put. Redirects to other pages,
@@ -155,7 +155,7 @@
      change/note ticks it automatically; the header box selects every row in that table. */
   /* Forms that post to an action this persona may not perform are shown disabled (the server refuses them anyway). */
   function gateForms() {
-    var BLOCKED; try { var raw = document.getElementById("xodus-blocked-post").textContent.trim(); BLOCKED = raw ? JSON.parse(atob(raw)).map(function (p) { return new RegExp(p); }) : []; } catch (e) { BLOCKED = []; }
+    var BLOCKED; try { var raw = document.getElementById("dm-blocked-post").textContent.trim(); BLOCKED = raw ? JSON.parse(atob(raw)).map(function (p) { return new RegExp(p); }) : []; } catch (e) { BLOCKED = []; }
     if (!BLOCKED.length) return;
     document.querySelectorAll("form").forEach(function (f) {
       if ((f.getAttribute("method") || "get").toLowerCase() !== "post") return;
@@ -202,7 +202,7 @@
     if (tb) {
       var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
       document.documentElement.setAttribute("data-theme", next);
-      try { localStorage.setItem("xodus.theme", next); } catch (e) {}
+      try { localStorage.setItem("dm.theme", next); } catch (e) {}
       return;
     }
     var use = ev.target.closest && ev.target.closest("[data-use-rule]");
@@ -233,7 +233,7 @@
   }
   function swap(doc, url) {
     var keys = openKeys(), y = window.scrollY;
-    ["#xodus-blocked-post", "header.xtop", ".pbar", ".wrap.app"].forEach(function (sel) {
+    ["#dm-blocked-post", "header.xtop", ".pbar", ".wrap.app"].forEach(function (sel) {
       var cur = document.querySelector(sel), nxt = doc.querySelector(sel);
       if (cur && nxt) cur.replaceWith(document.importNode(nxt, true));
     });
@@ -297,7 +297,7 @@
     var data = sub ? new FormData(f, sub) : new FormData(f);
     var body = multipart ? data : new URLSearchParams(data);
     var held = sub && !sub.disabled ? sub : null; if (held) held.disabled = true;
-    fetch(url.href, {method: "POST", body: body, credentials: "same-origin", redirect: "follow", headers: {"X-Requested-With": "xodus-fetch", "Accept": "text/html,application/json,*/*"}})
+    fetch(url.href, {method: "POST", body: body, credentials: "same-origin", redirect: "follow", headers: {"X-Requested-With": "dm-fetch", "Accept": "text/html,application/json,*/*"}})
       .then(function (resp) {
         var type = (resp.headers.get("content-type") || "").toLowerCase();
         if (/attachment/i.test(resp.headers.get("content-disposition") || "") || /zip|yaml|octet-stream/.test(type)) return download(resp);

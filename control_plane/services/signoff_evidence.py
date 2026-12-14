@@ -10,7 +10,7 @@ from typing import Any, Dict, Optional
 
 from control_plane.services import execution_simulator, package_contract, validation_scenarios as vs
 
-SCHEMA = "xodus.signoff-evidence/v1"
+SCHEMA = "dm.signoff-evidence/v1"
 
 
 def build(conn: sqlite3.Connection, migration_id: str, generated_by: str, drift: Optional[list] = None, adf_package: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:

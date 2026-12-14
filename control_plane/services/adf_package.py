@@ -28,7 +28,7 @@ def _batches(script: str) -> List[str]:
     return [b for b in out if b and not all(l.strip().startswith("--") or not l.strip() for l in b.split("\n"))]
 
 
-RUN_LOG_TABLE = "xodus_run_log"
+RUN_LOG_TABLE = "dm_run_log"
 
 
 def run_log_ddl(schema: str) -> str:
@@ -37,13 +37,13 @@ def run_log_ddl(schema: str) -> str:
     return (f"-- Run log: one row per pipeline step per run, written by the pipeline. Safe to run more than once.\n"
             f"IF SCHEMA_ID(N'{schema}') IS NULL EXEC (N'CREATE SCHEMA [{schema}]');\nGO\n"
             f"IF OBJECT_ID(N'{t}', N'U') IS NULL\nCREATE TABLE {t} (\n"
-            "    log_id          bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_xodus_run_log PRIMARY KEY,\n"
+            "    log_id          bigint IDENTITY(1,1) NOT NULL CONSTRAINT PK_dm_run_log PRIMARY KEY,\n"
             "    migration_id    nvarchar(40)   NOT NULL,\n    pipeline_run_id nvarchar(64)   NOT NULL,\n    trigger_file    nvarchar(260)  NULL,\n"
             "    step_name       nvarchar(120)  NOT NULL,\n    status          nvarchar(20)   NOT NULL,\n    rows_read       bigint         NULL,\n"
             "    rows_written    bigint         NULL,\n    message         nvarchar(4000) NULL,\n"
-            "    logged_utc      datetime2(3)   NOT NULL CONSTRAINT DF_xodus_run_log_utc DEFAULT SYSUTCDATETIME()\n);\nGO\n"
-            f"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_xodus_run_log_run' AND object_id = OBJECT_ID(N'{t}'))\n"
-            f"CREATE INDEX IX_xodus_run_log_run ON {t} (migration_id, pipeline_run_id, logged_utc);\nGO\n")
+            "    logged_utc      datetime2(3)   NOT NULL CONSTRAINT DF_dm_run_log_utc DEFAULT SYSUTCDATETIME()\n);\nGO\n"
+            f"IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_dm_run_log_run' AND object_id = OBJECT_ID(N'{t}'))\n"
+            f"CREATE INDEX IX_dm_run_log_run ON {t} (migration_id, pipeline_run_id, logged_utc);\nGO\n")
 
 
 def all_or_nothing(statements: List[str]) -> str:
@@ -136,7 +136,7 @@ def build(migration_id: str, spec: Dict[str, Any], approved: List[Dict[str, Any]
         activities.append({"name": "Prepare_SQL", "type": "Script", "linkedServiceName": ref(ls_sql, "LinkedServiceReference"),
                            "typeProperties": {"scripts": [{"type": "NonQuery", "text": b} for b in prepare]}})
     copies: List[str] = []
-    log_schema = _ident(str(env.get("sqlSchema") or "simplicity")) if merge else ""
+    log_schema = _ident(str(env.get("sqlSchema") or "target")) if merge else ""
     ls_ref = ref(ls_sql, "LinkedServiceReference")
     if merge:
         activities.append({"name": "Log_Start", "type": "Script", "linkedServiceName": ls_ref,
@@ -145,7 +145,7 @@ def build(migration_id: str, spec: Dict[str, Any], approved: List[Dict[str, Any]
         _ident(table)
         if table.startswith("lkp_"):
             folder, file_name = (f"{env['stagingFolder']}/lookups", table[4:] + ".csv") if real else (f"{env['stagingFolder']}/lookups/{table[4:]}", None)
-        else:  # real run: XODUS wrote one canonical-named file per entity under stage/ (source columns already mapped to canonical)
+        else:  # real run: Data Migration wrote one canonical-named file per entity under stage/ (source columns already mapped to canonical)
             folder, file_name = env["stagingFolder"] if real else f"{env['stagingFolder']}/{table.lower()}", (f"{table}.csv" if real else None)
         ds_blob, ds_sql = f"DS_Staging_{table}", f"DS_StagingSql_{table}"
         location = ({"type": "AzureBlobStorageLocation", "container": env["stagingContainer"], "folderPath": folder, **({"fileName": file_name} if file_name else {})} if real
@@ -161,9 +161,9 @@ def build(migration_id: str, spec: Dict[str, Any], approved: List[Dict[str, Any]
                            **({"dependsOn": [{"activity": "Log_Start", "dependencyConditions": ["Succeeded"]}]} if merge else {"dependsOn": [{"activity": "Prepare_SQL", "dependencyConditions": ["Succeeded"]}]}),
                            "inputs": [ref(ds_blob, "DatasetReference")], "outputs": [ref(ds_sql, "DatasetReference")],
                            "typeProperties": {"source": {"type": "DelimitedTextSource", "additionalColumns": [  # per-record trace (see sql_package.TRACE_COLUMNS)
-                                                  {"name": "xodus_migration_id", "value": _expr("@pipeline().parameters.MigrationId")},
-                                                  {"name": "xodus_run_id", "value": _expr("@pipeline().RunId")},
-                                                  {"name": "xodus_source_file", "value": "$$FILEPATH"}]},
+                                                  {"name": "dm_migration_id", "value": _expr("@pipeline().parameters.MigrationId")},
+                                                  {"name": "dm_run_id", "value": _expr("@pipeline().RunId")},
+                                                  {"name": "dm_source_file", "value": "$$FILEPATH"}]},
                                               "sink": {"type": "AzureSqlSink", "preCopyScript": f"TRUNCATE TABLE [{sql_package.STAGING_SCHEMA}].[{table}]"}}})
         copies.append(f"Copy_{table}")
         if merge:
@@ -190,12 +190,12 @@ def build(migration_id: str, spec: Dict[str, Any], approved: List[Dict[str, Any]
                            "dependsOn": [{"activity": merge_name, "dependencyConditions": ["Failed"]}],
                            "typeProperties": {"scripts": [_log_insert(log_schema, merge_name, "FAILED", message=_error_text(merge_name))]}})
 
-    pipeline = f"PL_XODUS_{mig}"
+    pipeline = f"PL_DM_{mig}"
     add("pipelines", "pipeline", pipeline, {"description": "Azure Blob source files to staging tables, then the transformation SQL into the target SQL database. Generated from approved mappings.",
         "parameters": {"MigrationId": {"type": "string", "defaultValue": migration_id}, **({"ReadyFile": {"type": "string", "defaultValue": ""}} if real else {})},
         "activities": activities})
     if real:  # starts the pipeline when a ready file is created under curated/ (the trigger is published stopped; the factory owner starts it)
-        add("triggers", "trigger", "TR_XODUS_Curated_Ready", {
+        add("triggers", "trigger", "TR_DM_Curated_Ready", {
             "description": f"Starts {pipeline} when a {env['readySuffix']} file is created in {env['readyContainer']}/{env['readyFolder']}/.",
             "annotations": [], "runtimeState": "Stopped", "type": "BlobEventsTrigger",
             "pipelines": [{"pipelineReference": {"referenceName": pipeline, "type": "PipelineReference"},
@@ -212,7 +212,7 @@ def build(migration_id: str, spec: Dict[str, Any], approved: List[Dict[str, Any]
         "stagingTables": sm["stagingTables"], "stagingColumns": sm["stagingColumns"], "procedure": sm["procedure"], "loadMode": "merge" if merge else "procedure",
         "provenance": provenance or {}, "deployed": False, "unresolved": env.get("unresolved", []),
         "note": ("Nothing was deployed or sent to Azure. A human must review the package and replace the simulated environment values." if not real
-                 else "Nothing was deployed by XODUS. Review in Data Factory; SQL and Key Vault values listed under unresolved must be set before the pipeline can run."),
+                 else "Nothing was deployed by Data Migration. Review in Data Factory; SQL and Key Vault values listed under unresolved must be set before the pipeline can run."),
     }
     out = {p: json.dumps(c, indent=2) for p, c in files.items()}
     out.update({p: t for p, t in sql["files"].items() if p.startswith("sql/")})
@@ -222,7 +222,7 @@ def build(migration_id: str, spec: Dict[str, Any], approved: List[Dict[str, Any]
     out["manifest.json"] = json.dumps(manifest, indent=2)
     if real:
         out["README.txt"] = (env["banner"] + "\n\nGenerated from approved mappings only. The transformation is the SQL under sql/; the pipeline copies the files from\n"
-                             f"{env['stagingContainer']}/{env['stagingFolder']}/ (canonical files written by XODUS) into staging tables and runs it. TR_XODUS_Curated_Ready starts the pipeline when a\n"
+                             f"{env['stagingContainer']}/{env['stagingFolder']}/ (canonical files written by Data Migration) into staging tables and runs it. TR_DM_Curated_Ready starts the pipeline when a\n"
                              f"{env['readySuffix']} file is created under {env['readyContainer']}/{env['readyFolder']}/; it is published stopped and must be started in Data Factory.\n"
                              "Blob storage is reached with the factory's managed identity (give it Storage Blob Data Contributor). No secrets are included.\n"
                              + ("\nBEFORE THE FIRST RUN, a person runs these once against the target SQL database (they are not part of the pipeline):\n"

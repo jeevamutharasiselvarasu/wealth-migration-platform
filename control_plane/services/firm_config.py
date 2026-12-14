@@ -13,7 +13,7 @@ import yaml
 from pydantic import BaseModel, ValidationError, field_validator, model_validator
 
 DEFAULT_CONFIG_PATH = Path(__file__).resolve().parents[2] / "config" / "firm_config.yaml"
-CONFIG_PATH_ENV = "XODUS_FIRM_CONFIG"
+CONFIG_PATH_ENV = "DM_FIRM_CONFIG"
 
 
 def _canonical_entity_names() -> tuple:

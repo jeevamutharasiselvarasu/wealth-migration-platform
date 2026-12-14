@@ -11,11 +11,11 @@ rule language (DSL) carries what people write down.
 | Entity names | `P0_ENTITIES` and `CORE_ENTITIES` (`control_plane/services/firm_config.py`), `ENTITIES` in `target_inference.py`, `SUPPORTING_ENTITIES` (added this session) | A target table that is not Account, Client or Household is never offered; the list never changes with the target. |
 | Target to entity step | `target_inference.infer` only tries the three fixed entities, by name and field similarity to the canonical model | Other tables are "unassigned". |
 | Canonical model | `config/firm_config.yaml`, `platform_knowledge/canonical_model_v2.yaml` (5 entities, wealth fields such as HH_ID, REG_TYPE) | The canonical vocabulary is wealth-specific and fixed. |
-| Vocabularies | `platform_knowledge/field_vocabulary.yaml`, `source_vocabulary.yaml`, `knowledge/entity_inference_rules.json`, `amplify_dictionary.json`, `source_profile.json`, `knowledge/firm/*` | Source and target field recognition is tuned to CoreCap, Amplify and Simplicity. |
-| Built-in rule families | `CLIENT_TYPE_LOOKUP`, `CUSTODIAN_LOOKUP`, `REG_TYPE_LOOKUP`, `PREFIX_FORMAT` (`xodus_pipelines.py`, `transformation_rules.py`) | Domain value maps live in code, outside the business-rules file. |
+| Vocabularies | `platform_knowledge/field_vocabulary.yaml`, `source_vocabulary.yaml`, `knowledge/entity_inference_rules.json`, `amplify_dictionary.json`, `source_profile.json`, `knowledge/firm/*` | Source and target field recognition is tuned to Legacy, Amplify and Target. |
+| Built-in rule families | `CLIENT_TYPE_LOOKUP`, `CUSTODIAN_LOOKUP`, `REG_TYPE_LOOKUP`, `PREFIX_FORMAT` (`dm_pipelines.py`, `transformation_rules.py`) | Domain value maps live in code, outside the business-rules file. |
 | Entity resolution | `SUGGESTED_RULES` (`entity_resolution.py`) | Match rules are fixed per entity name. |
-| Demo data | `demo_data/` (source files for three firms, manifest, knowledge, users), `/api/demo/load`, `/api/blob/seed-demo`, first-start seed, `XODUS_SEED_DEMO`, 42 test files that call the loader | Every restart can recreate a demo migration; tests depend on it. |
-| Target database | The Azure "Target database" setting points to database `XODUS`, schema `simplicity` (the platform's own database). The real `Simplicity` database, schema `simplicity`, already exists with the 3 Orion tables and is reachable; only the live-target setting uses it. | The target model is inferred from the wrong database. |
+| Demo data | `demo_data/` (source files for three firms, manifest, knowledge, users), `/api/demo/load`, `/api/blob/seed-demo`, first-start seed, `DM_SEED_DEMO`, 42 test files that call the loader | Every restart can recreate a demo migration; tests depend on it. |
+| Target database | The Azure "Target database" setting points to database `Data Migration`, schema `target` (the platform's own database). The real `Target` database, schema `target`, already exists with the 3 Orion tables and is reachable; only the live-target setting uses it. | The target model is inferred from the wrong database. |
 
 ## 2. What is already data-driven
 
@@ -26,12 +26,12 @@ rule language (DSL) carries what people write down.
 
 ## 3. Plan (in order; each phase leaves the suite green)
 
-**Phase 0: correct the target database (configuration, no code).** As Platform Admin: set Target database to `Simplicity`, schema
-`simplicity`; read the schema; infer the target model; confirm it; adopt a new target adapter. The XODUS database stays the platform
+**Phase 0: correct the target database (configuration, no code).** As Platform Admin: set Target database to `Target`, schema
+`target`; read the schema; infer the target model; confirm it; adopt a new target adapter. The Data Migration database stays the platform
 database and the mirror.
 
 **Phase 1: remove the demo data.** Delete `demo_data/` source, knowledge and manifest files, the demo load and seed routes and buttons,
-`XODUS_SEED_DEMO`. Tests get a small synthetic `tests/fixtures/` set and a test-only helper that drives the real setup and upload
+`DM_SEED_DEMO`. Tests get a small synthetic `tests/fixtures/` set and a test-only helper that drives the real setup and upload
 endpoints. Sign-in accounts are not demo data and are kept (moved out of `demo_data/`, not read).
 
 **Phase 2: entities from the target.** The scope list is the confirmed target's tables grouped into entities, with no fixed names.
@@ -53,10 +53,10 @@ with no code edit.
 ## 5. Status after phases 0 to 4 (2026-11-13)
 
 Done and covered by tests:
-- Target database is `Simplicity` / `simplicity`; scope choices come from the confirmed target; supporting data comes from canonical key names.
+- Target database is `Target` / `target`; scope choices come from the confirmed target; supporting data comes from canonical key names.
 - No demo data in the platform; no fixed entity names; domain value maps and by-field-name transforms are out of the code.
 - Rule language: conditions (`where Field = value`), `COPY`, mapping statements.
-- Knowledge locations are settings (`XODUS_FIRM_CONFIG`, `XODUS_PLATFORM_KNOWLEDGE_DIR`, `XODUS_KNOWLEDGE_DIR`); entity header terms are a data file
+- Knowledge locations are settings (`DM_FIRM_CONFIG`, `DM_PLATFORM_KNOWLEDGE_DIR`, `DM_KNOWLEDGE_DIR`); entity header terms are a data file
   (`platform_knowledge/entity_terms.yaml`) and, for an entity with none, come from its own definition; the source vocabulary reaches classification.
 - Proof: `tests/test_second_domain.py` runs a public library (members, books, loans) in a fresh process with only its own configuration,
   target schema, vocabulary, source files and rules file: entities, target-table matching, an unmatched table, file classification, rule inference,
@@ -67,7 +67,7 @@ Not yet generic (still wealth-shaped code, found by grepping for HH_ID, ACCT_NUM
 - `control_plane/services/entity_resolution.py` (`SUGGESTED_RULES` per entity, household-head derivation), `canonical_derivations.py`
 - `control_plane/services/mcl_validation.py` and `migration_validation.py` (Account to Household to Client relationship checks)
 - `control_plane/services/sql_package.py` (`KEY_FIELDS` set of identifier names used to choose MERGE keys)
-- `control_plane/services/xodus_pipelines.py`, `adf_exporter.py` (legacy), `control_plane/kernel/wealth_kernel.py`, `agents/p0_agent_suite.py`
+- `control_plane/services/dm_pipelines.py`, `adf_exporter.py` (legacy), `control_plane/kernel/wealth_kernel.py`, `agents/p0_agent_suite.py`
 - about 20 places in `ui/app.py`
 
 These do not stop a second domain from being configured and inferred (the proof above), but running a second domain through source-to-canonical
@@ -89,7 +89,7 @@ Moved to configuration or data, each proven in `tests/test_second_domain.py` (th
 Still wealth-shaped (found by grepping for HH_ID, ACCT_NUM, ADVISOR_ID, Household, AccountRole, custodian):
 - `entity_resolution.py`: the derived account-role method "the household head owns every account" (a recipe tied to household order and roles)
   and `canonical_derivations.py`; these need a general "derive an entity from another" description before they can be data.
-- `xodus_pipelines.py`: the SQL for that derivation and a few entity names; `adf_exporter.py` (legacy ADF export), `control_plane/kernel/wealth_kernel.py`,
+- `dm_pipelines.py`: the SQL for that derivation and a few entity names; `adf_exporter.py` (legacy ADF export), `control_plane/kernel/wealth_kernel.py`,
   `agents/p0_agent_suite.py`.
 - `ui/app.py` (about 20 places: pages and labels naming Household, Advisor and so on), `ui/state.py`, `rule_suggestions.py`, example text in
   `transformation_rules.py`.

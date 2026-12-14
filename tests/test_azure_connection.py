@@ -6,9 +6,9 @@ import pytest
 from control_plane.services import azure_connection as az
 
 G = "11111111-2222-3333-4444-555555555555"
-GOOD = {"tenant_id": G, "client_id": G, "subscription_id": G, "resource_group": "rg-xodus", "factory_name": "adf-xodus",
-        "storage_account": "stxodus", "staging_container": "canonical-staging", "sql_server": "Sql-Xodus.database.windows.net",
-        "sql_database": "simplicity", "sql_schema": "dbo", "key_vault_url": "https://kv-xodus.vault.azure.net", "key_vault_sql_secret": "sql-conn",
+GOOD = {"tenant_id": G, "client_id": G, "subscription_id": G, "resource_group": "rg-dm", "factory_name": "adf-dm",
+        "storage_account": "stdm", "staging_container": "canonical-staging", "sql_server": "Sql-Dm.database.windows.net",
+        "sql_database": "target", "sql_schema": "dbo", "key_vault_url": "https://kv-dm.vault.azure.net", "key_vault_sql_secret": "sql-conn",
         "secret_env_var": ""}
 
 
@@ -21,7 +21,7 @@ def conn():
 
 def test_validation_rejects_bad_ids_hosts_and_typed_secrets():
     ok = az.validate(GOOD)
-    assert ok["sql_server"] == "sql-xodus.database.windows.net" and ok["key_vault_url"].endswith(".vault.azure.net/") and ok["secret_env_var"] == "AZURE_CLIENT_SECRET"
+    assert ok["sql_server"] == "sql-dm.database.windows.net" and ok["key_vault_url"].endswith(".vault.azure.net/") and ok["secret_env_var"] == "AZURE_CLIENT_SECRET"
     for key, bad in [("tenant_id", "not-a-guid"), ("sql_server", "evil.example.com"), ("key_vault_url", "http://kv.vault.azure.net"),
                      ("factory_name", "a b"), ("secret_env_var", "s3cr3t-value-typed-by-mistake"), ("secret_env_var", "POSTGRES_PASSWORD")]:
         with pytest.raises(ValueError):
@@ -55,7 +55,7 @@ def test_connection_test_outcomes_never_expose_secret_or_token(conn, monkeypatch
     monkeypatch.setenv("AZURE_CLIENT_SECRET", "super-secret")
     seen = []
     ok = az.test_connection(conn, _http(seen=seen))
-    assert ok["status"] == "CONNECTED" and seen[1][0] == "GET" and "/factories/adf-xodus?" in seen[1][1]
+    assert ok["status"] == "CONNECTED" and seen[1][0] == "GET" and "/factories/adf-dm?" in seen[1][1]
     assert "super-secret" not in str(ok) and "tok" not in ok["check_detail"].split()
     assert az.test_connection(conn, _http(token_status=401))["status"] == "FAILED"
     assert "permission" in az.test_connection(conn, _http(factory_status=403))["check_detail"]
@@ -106,7 +106,7 @@ def test_source_container_is_optional_but_validated_and_old_tables_gain_the_colu
     base = {k: "x" for k in az.FIELDS}
     base.update(GOOD) if isinstance(GOOD, dict) else None
     assert az.validate({**base, "source_container": ""})["source_container"] == ""
-    assert az.validate({**base, "source_container": "corecap-src"})["source_container"] == "corecap-src"
+    assert az.validate({**base, "source_container": "legacy-src"})["source_container"] == "legacy-src"
     import pytest
     with pytest.raises(ValueError):
         az.validate({**base, "source_container": "bad container!"})
@@ -130,9 +130,9 @@ def test_factory_only_settings_save_without_storage_sql_or_key_vault(conn):
 
 
 def test_factory_details_save_without_tenant_and_client_but_the_sign_in_test_asks_for_them(conn):
-    only = {"subscription_id": G, "resource_group": "Dodge-Cox-RG", "factory_name": "adf-amp-xodus"}
+    only = {"subscription_id": G, "resource_group": "Dodge-Cox-RG", "factory_name": "adf-amp-dm"}
     cfg = az.save(conn, "Ann", only)
-    assert cfg["tenant_id"] == "" and cfg["client_id"] == "" and cfg["factory_name"] == "adf-amp-xodus"
+    assert cfg["tenant_id"] == "" and cfg["client_id"] == "" and cfg["factory_name"] == "adf-amp-dm"
     tested = az.test_connection(conn)
     assert tested["status"] == "FAILED" and "tenant ID" in tested["check_detail"]
     with pytest.raises(ValueError):

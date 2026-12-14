@@ -1,6 +1,6 @@
-"""The live target database (Simplicity): where validated batches are promoted to.
+"""The live target database (Target): where validated batches are promoted to.
 
-Set up once by the Platform Admin, next to the XODUS database connection. XODUS only reads it: the table and column list for the
+Set up once by the Platform Admin, next to the Data Migration database connection. Data Migration only reads it: the table and column list for the
 target model and the deployment check, and row counts after a promotion. Writing is Data Factory's job (its managed identity). Only
 non-secret settings are stored; the password is read from a server environment variable named here.
 """
@@ -19,14 +19,14 @@ CREATE TABLE IF NOT EXISTS live_target_config (
 )
 """
 FIELDS = sql_target.FIELDS
-DEFAULT_DATABASE = "Simplicity"
+DEFAULT_DATABASE = "Target"
 
 # The schema the current request works on. The connection (server, database, login) is platform-level; the schema is a choice of
 # each migration (a Platform Admin picks the one they manage while setting the target up). The app sets it at the start of every
 # request; empty means the schema saved with the connection.
 _current_schema = ""
 SYSTEM_SCHEMAS = {"dbo", "guest", "sys", "information_schema"}
-HIDDEN_PREFIXES = ("xodus_", "db_")
+HIDDEN_PREFIXES = ("dm_", "db_")
 
 
 def set_current_schema(name: str) -> None:
@@ -48,7 +48,7 @@ def effective_schema(conn: sqlite3.Connection) -> str:
 
 
 def list_schemas(cfg: Dict[str, Any], connect: Callable[..., Any] = sql_target._default_connect) -> list:
-    """Schemas of the live database that hold tables a migration could load into (system and XODUS schemas left out). Catalog only."""
+    """Schemas of the live database that hold tables a migration could load into (system and Data Migration schemas left out). Catalog only."""
     rows = sql_target.run(cfg, [("SELECT DISTINCT TABLE_SCHEMA FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_SCHEMA", ())], connect)[0]
     return [str(r[0]) for r in rows if str(r[0]).lower() not in SYSTEM_SCHEMAS and not str(r[0]).lower().startswith(HIDDEN_PREFIXES)]
 

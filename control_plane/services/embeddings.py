@@ -11,7 +11,7 @@ Two embedders sit behind one small interface (`name`, `dim`, `embed(texts) -> un
   back. For a container image the model files are fetched once at build time (see the Dockerfile note), so the running container
   needs no internet access.
 
-`get_embedder()` picks one from the environment: XODUS_EMBEDDER = auto (default: fastembed when it and XODUS_EMBEDDING_MODEL are
+`get_embedder()` picks one from the environment: DM_EMBEDDER = auto (default: fastembed when it and DM_EMBEDDING_MODEL are
 present, otherwise hashing), hashing, or fastembed. The embedder's name is stored with every vector, so changing it re-embeds
 everything rather than mixing two kinds of vector.
 """
@@ -71,7 +71,7 @@ class HashingEmbedder:
 
 
 class FastEmbedder:
-    evidence_min_score = 0.55  # a starting point for small BGE-style models, whose unrelated texts still score around 0.4: tune with XODUS_EVIDENCE_MIN_SCORE
+    evidence_min_score = 0.55  # a starting point for small BGE-style models, whose unrelated texts still score around 0.4: tune with DM_EVIDENCE_MIN_SCORE
 
     def __init__(self, model: str) -> None:
         try:
@@ -94,9 +94,9 @@ class FastEmbedder:
 
 def evidence_min_score(embedder) -> float:
     """How similar a chunk must be to count as evidence. Scores of different embedders are not comparable, so each carries its own threshold; the
-    environment variable XODUS_EVIDENCE_MIN_SCORE overrides it."""
+    environment variable DM_EVIDENCE_MIN_SCORE overrides it."""
     try:
-        return float(os.environ["XODUS_EVIDENCE_MIN_SCORE"])
+        return float(os.environ["DM_EVIDENCE_MIN_SCORE"])
     except (KeyError, ValueError):
         return float(getattr(embedder, "evidence_min_score", 0.2))
 
@@ -109,8 +109,8 @@ def get_embedder(refresh: bool = False):
     global _cached
     if _cached is not None and not refresh:
         return _cached
-    choice = os.environ.get("XODUS_EMBEDDER", "auto").strip().lower()
-    model = os.environ.get("XODUS_EMBEDDING_MODEL", "").strip()
+    choice = os.environ.get("DM_EMBEDDER", "auto").strip().lower()
+    model = os.environ.get("DM_EMBEDDING_MODEL", "").strip()
     embedder = None
     if choice in ("auto", "fastembed") and model:
         try:

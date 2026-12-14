@@ -21,7 +21,7 @@ CANON_TYPES = {"Account": {"ACCT_NUM": "string", "CUSTODIAN_CODE": "string", "RE
 
 @pytest.fixture(autouse=True)
 def demo_target_seed(monkeypatch):
-    """These tests describe the invented Simplicity demo target; the shipped seed is built from the supplied Orion/SPARC workbook."""
+    """These tests describe the invented Target demo target; the shipped seed is built from the supplied Orion/SPARC workbook."""
     import simulated_target_service.database as tdb
     monkeypatch.setattr(tdb, "SEED_PATH", tdb.SEED_PATH.with_name("seed_demo.yaml"))
 
@@ -58,7 +58,7 @@ def test_target_service_api_is_read_only_and_exposes_schema_without_row_data(tmp
 
 
 def _confirm_target(conn):
-    tc.configure(conn, "Admin One", "Simplicity", "http://127.0.0.1:8100", [], True, "Sam")
+    tc.configure(conn, "Admin One", "Target", "http://127.0.0.1:8100", [], True, "Sam")
     tc.infer_model(conn, CANON_TYPES)
     tc.review_all(conn, "Admin One")
     tc.confirm(conn, "Admin One")
@@ -176,7 +176,7 @@ def test_routes_are_role_gated_and_flow_from_proposal_to_preview(conn, tmp_path,
     assert "target setup is not confirmed yet" in asyncio.run(call("Migration Analyst", "GET", "/target-mapping")).text
     assert "Use the Azure SQL database as the target" in asyncio.run(call("Platform Admin", "GET", "/target-setup")).text
     assert "Complete and confirm the one-time target system setup first" in asyncio.run(call("Migration Analyst", "POST", "/api/target-mapping/propose")).headers["location"].replace("+", " ")
-    cfg_form = {"target_name": "Simplicity", "endpoint": "http://127.0.0.1:8100", "include_code_lists": "on", "owner": "Sam"}
+    cfg_form = {"target_name": "Target", "endpoint": "http://127.0.0.1:8100", "include_code_lists": "on", "owner": "Sam"}
     for role in ("Domain SME", "Migration Analyst", "Validation Specialist"):
         for path in ("configure", "infer", "confirm"):
             assert "may+not+perform" in asyncio.run(call(role, "POST", f"/api/target-system/{path}", cfg_form if path == "configure" else None)).headers["location"]
@@ -301,15 +301,15 @@ def test_routes_are_role_gated_and_flow_from_proposal_to_preview(conn, tmp_path,
     assert 'data-testid="linked-services"' in sql_page and "Linked services" in sql_page
     assert "may+not+perform" in asyncio.run(call("Domain SME", "POST", "/api/adf/linked-services", {"storage_account": "stx"})).headers["location"]
     assert "error=" in asyncio.run(call("Validation Specialist", "POST", "/api/adf/linked-services", {"storage_account": "Bad Name"})).headers["location"]
-    good = {"storage_account": "stxodus", "xodus_server": "x.database.windows.net", "xodus_database": "xodus", "live_server": "l.database.windows.net",
-            "live_database": "simplicity", "sql_auth": "managed"}
+    good = {"storage_account": "stdm", "dm_server": "x.database.windows.net", "dm_database": "dm", "live_server": "l.database.windows.net",
+            "live_database": "target", "sql_auth": "managed"}
     assert "notice=Linked" in asyncio.run(call("Validation Specialist", "POST", "/api/adf/linked-services", good)).headers["location"]
     again = asyncio.run(call("Validation Specialist", "POST", "/api/target-mapping/adf-package")).headers["location"]
     art = re.search(r"ART-[0-9A-Fa-f]+", again).group(0)
     import io, zipfile
     names = set(zipfile.ZipFile(io.BytesIO(asyncio.run(call("Validation Specialist", "GET", f"/api/artifacts/{art}/download")).content)).namelist())
-    assert {"linkedService/LS_BLOB.json", "linkedService/LS_SQL_Target.json", "linkedService/LS_SQL_Simplicity.json", "LINKED_SERVICES.txt"} <= names
-    assert "pipeline/PL_XODUS_Run.json" in names and "dataset/DS_XODUS_RawFile.json" in names  # a new factory gets the generic pipelines too
+    assert {"linkedService/LS_BLOB.json", "linkedService/LS_SQL_Target.json", "linkedService/LS_SQL_Live.json", "LINKED_SERVICES.txt"} <= names
+    assert "pipeline/PL_DM_Run.json" in names and "dataset/DS_DM_RawFile.json" in names  # a new factory gets the generic pipelines too
     assert "may+not+perform" in asyncio.run(call("Domain SME", "POST", "/api/target-mapping/stage-canonical")).headers["location"]
     assert "simulated+environment" in asyncio.run(call("Validation Specialist", "POST", "/api/target-mapping/stage-canonical")).headers["location"]  # nothing is written for a simulated package
     assert "may+not+perform" in asyncio.run(call("Domain SME", "POST", "/api/execution/start-pipeline")).headers["location"]
@@ -378,8 +378,8 @@ def test_target_setup_is_one_time_and_target_is_separate_and_different_from_cano
     import sqlite3 as sq
     import simulated_target_service.database as tdb
     with pytest.raises(ValueError, match="live targets are out of scope"):
-        tc.configure(conn, "Ann", "Simplicity", "http://prod.example.com", [], True, "")
-    cfg = tc.configure(conn, "Ann", "Simplicity", "http://127.0.0.1:8100", [], True, "")
+        tc.configure(conn, "Ann", "Target", "http://prod.example.com", [], True, "")
+    cfg = tc.configure(conn, "Ann", "Target", "http://127.0.0.1:8100", [], True, "")
     assert cfg["status"] == "CONNECTED"
     with pytest.raises(ValueError, match="Infer the target model"):
         tc.confirm(conn, "Ann")
@@ -388,7 +388,7 @@ def test_target_setup_is_one_time_and_target_is_separate_and_different_from_cano
     tc.confirm(conn, "Ann")
     conn.commit()
     with pytest.raises(ValueError, match="locked"):
-        tc.configure(conn, "Ann", "Simplicity", "http://127.0.0.1:8100", [], True, "")
+        tc.configure(conn, "Ann", "Target", "http://127.0.0.1:8100", [], True, "")
     with pytest.raises(ValueError, match="already confirmed"):
         tc.infer_model(conn, CANON_TYPES)
     spec = tc.spec(conn)
@@ -409,14 +409,14 @@ def test_unreachable_target_is_reported_not_raised(conn, monkeypatch):
     def boom(url):
         raise OSError("connection refused")
     monkeypatch.setattr(tc, "_http_get", boom)
-    cfg = tc.configure(conn, "Ann", "Simplicity", "http://127.0.0.1:9", [], True, "")
+    cfg = tc.configure(conn, "Ann", "Target", "http://127.0.0.1:9", [], True, "")
     assert cfg["status"] == "CONFIGURED" and "Could not reach the target" in cfg["connection_detail"]
     with pytest.raises(ValueError, match="Test the connection"):
         tc.infer_model(conn, CANON_TYPES)
 
 
 def test_scope_limits_inference_to_selected_tables(conn, target_service):
-    tc.configure(conn, "Ann", "Simplicity", "http://127.0.0.1:8100", ["SIMP_GROUP", "SIMP_CUSTOMER"], False, "")
+    tc.configure(conn, "Ann", "Target", "http://127.0.0.1:8100", ["SIMP_GROUP", "SIMP_CUSTOMER"], False, "")
     model = tc.infer_model(conn, CANON_TYPES)["model"]
     tables = {t for b in model["entities"].values() for t in b["table_columns"]}
     assert tables == {"SIMP_GROUP", "SIMP_CUSTOMER"}
@@ -450,7 +450,7 @@ def test_gap_becomes_change_request_the_sme_approves_then_proposals_resolve(conn
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver", cookies={"session_id": "sid"}) as client:
             return await client.post(path, data=data, follow_redirects=False, headers={"accept": "text/html"})
 
-    asyncio.run(call("Platform Admin", "/api/target-system/configure", {"target_name": "Simplicity", "endpoint": "http://127.0.0.1:8100", "include_code_lists": "on"}))
+    asyncio.run(call("Platform Admin", "/api/target-system/configure", {"target_name": "Target", "endpoint": "http://127.0.0.1:8100", "include_code_lists": "on"}))
     asyncio.run(call("Platform Admin", "/api/target-system/infer"))
     asyncio.run(call("Platform Admin", "/api/target-system/review-all"))
     asyncio.run(call("Platform Admin", "/api/target-system/confirm"))
@@ -493,9 +493,9 @@ def test_target_connection_panel_renders(tmp_path, monkeypatch):
     monkeypatch.setattr(app_module, "state_store", WorkspaceStateStore())
     mgr = app_module.session_mgr
     monkeypatch.setattr(mgr, "demo_mode", True)
-    monkeypatch.setitem(mgr.authorized_users, "jeeva@simplicitywealth.com", {"roles": ["Platform Admin"]})
-    monkeypatch.setitem(mgr.active_sessions, "s-j", {"email": "jeeva@simplicitywealth.com", "name": "J", "role": "Migration Analyst"})
-    monkeypatch.setitem(mgr.active_sessions, "s-a", {"email": "analyst.demo@simplicitywealth.com", "name": "A", "role": "Migration Analyst"})
+    monkeypatch.setitem(mgr.authorized_users, "jeeva@targetfirm.com", {"roles": ["Platform Admin"]})
+    monkeypatch.setitem(mgr.active_sessions, "s-j", {"email": "jeeva@targetfirm.com", "name": "J", "role": "Migration Analyst"})
+    monkeypatch.setitem(mgr.active_sessions, "s-a", {"email": "analyst.demo@targetfirm.com", "name": "A", "role": "Migration Analyst"})
 
     async def get(sid, path):
         t = httpx.ASGITransport(app=app_module.app)
@@ -525,7 +525,7 @@ def test_unmatched_columns_get_a_suggested_canonical_name_for_change_requests():
 
 def test_fields_added_by_change_requests_match_regardless_of_declared_type(conn, target_service):
     typed = {**CANON_TYPES, "Client": {**CANON_TYPES["Client"], "CLIENT_ONBOARD_DATE": ""}, "Account": {**CANON_TYPES["Account"], "ACCOUNT_STATUS": ""}}
-    tc.configure(conn, "Ann", "Simplicity", "http://127.0.0.1:8100", [], True, "")
+    tc.configure(conn, "Ann", "Target", "http://127.0.0.1:8100", [], True, "")
     model = tc.infer_model(conn, typed)["model"]
     hints = {f["name"]: f["canonical_hint"] for b in model["entities"].values() for f in b["fields"]}
     assert hints["SIMP_CUSTOMER.ONBOARD_DT"] == "CLIENT_ONBOARD_DATE" and hints["SIMP_ACCT_MASTER.ACCT_STATUS"] == "ACCOUNT_STATUS"
@@ -554,7 +554,7 @@ def tr_validate(kind, params):
 
 
 def _adf_spec():
-    return {"spec_version": "v1", "target_system": "Simplicity", "entities": {"Account": {"target_table": "SIMP_ACCT_MASTER", "fields": [
+    return {"spec_version": "v1", "target_system": "Target", "entities": {"Account": {"target_table": "SIMP_ACCT_MASTER", "fields": [
         {"name": f"T.{c}", "table": "T", "column": c, "type": ty, "required": req} for c, ty, req in
         (("ACCT_NO", "string", True), ("OPEN_DT", "date", True), ("REG_CD", "string", False), ("REP_ID", "string", True))]}}}
 
@@ -577,12 +577,12 @@ def test_adf_package_from_approved_mappings_only_and_simulated():
     assert any("T.REP_ID" in w for w in m["warnings"])  # required field without an approved mapping is reported
     sql = pkg["files"]["sql/Account_T.sql"]
     assert "s.[ACCT_NUM] AS [ACCT_NO]" in sql and "TRY_CONVERT(date, LTRIM(RTRIM(s.[OPEN_DATE])), 101)" in sql and "REG_CD" not in sql
-    acts = json.loads(pkg["files"]["pipeline/PL_XODUS_MIG_1.json"])["properties"]["activities"]
+    acts = json.loads(pkg["files"]["pipeline/PL_DM_MIG_1.json"])["properties"]["activities"]
     assert [a["type"] for a in acts] == ["Script", "Copy", "Script"] and "dataflow" not in " ".join(pkg["files"]).lower()  # ADF only orchestrates the SQL
-    assert acts[-1]["typeProperties"]["scripts"][0]["text"] == "EXEC [dbo].[usp_xodus_load_all];" and acts[1]["dependsOn"][0]["activity"] == "Prepare_SQL"
+    assert acts[-1]["typeProperties"]["scripts"][0]["text"] == "EXEC [dbo].[usp_dm_load_all];" and acts[1]["dependsOn"][0]["activity"] == "Prepare_SQL"
     zf = zipfile.ZipFile(io.BytesIO(adf_package.to_zip(pkg)))
     names = set(zf.namelist())
-    assert {"manifest.json", "arm/ARMTemplateForFactory.json", "pipeline/PL_XODUS_MIG_1.json", "linkedService/LS_SQL_Target_Sim.json", "README_SIMULATED.txt",
+    assert {"manifest.json", "arm/ARMTemplateForFactory.json", "pipeline/PL_DM_MIG_1.json", "linkedService/LS_SQL_Target_Sim.json", "README_SIMULATED.txt",
             "sql/00_staging_tables.sql", "sql/Account_T.sql", "sql/usp_load_all.sql", "dataset/DS_Staging_Account.json", "dataset/DS_StagingSql_Account.json"} <= names
     blob = "".join(zf.read(n).decode() for n in names).lower()
     assert "accountkey" not in blob and "password" not in blob and "00000000-0000-0000-0000-000000000000" in blob
@@ -613,7 +613,7 @@ def test_package_refuses_unapproved_rules_versions_on_change_and_exports_schema(
     import pytest
     from control_plane.services import package_contract as pc
     spec = {"entities": {"Account": {"fields": [{"name": "T.A", "table": "T", "column": "A"}]}}}
-    base = dict(migration_id="M", source_system="CoreCap", target_system="Simplicity", firm={"firm_id": "F", "config_version": "1", "canonical_contract_ref": "c"},
+    base = dict(migration_id="M", source_system="Legacy", target_system="Target", firm={"firm_id": "F", "config_version": "1", "canonical_contract_ref": "c"},
                 target={"name": "S", "model_version": "v", "confirmed_by": "x", "confirmed_utc": "u"}, source_files=[], spec=spec, scenarios=[],
                 source_mappings=[{"entity": "Account", "source_field": "ACCT", "canonical_field": "ACCT_NUM", "transformation": "DIRECT_COPY"}],
                 environment={"simulated": True, "banner": "b", "factoryName": "f"})
@@ -687,7 +687,7 @@ def test_trigger_blocker_requires_a_current_deployed_package():
 
 
 def test_target_model_review_correct_change_reject_and_move_before_confirm(conn, target_service):
-    tc.configure(conn, "Ann", "Simplicity", "http://127.0.0.1:8100", [], True, "")
+    tc.configure(conn, "Ann", "Target", "http://127.0.0.1:8100", [], True, "")
     model = tc.infer_model(conn, CANON_TYPES)["model"]
     total = sum(len(b["fields"]) for b in model["entities"].values())
     assert tc.pending_reviews(model) == total
@@ -733,7 +733,7 @@ def test_target_model_review_correct_change_reject_and_move_before_confirm(conn,
 
 
 def test_move_table_to_another_entity_rematches_columns_and_needs_review(conn, target_service):
-    tc.configure(conn, "Ann", "Simplicity", "http://127.0.0.1:8100", [], True, "")
+    tc.configure(conn, "Ann", "Target", "http://127.0.0.1:8100", [], True, "")
     model = tc.infer_model(conn, CANON_TYPES)["model"]
     tc.review_all(conn, "Ann")
     ent = next(iter(model["entities"]))
