@@ -1,0 +1,7 @@
+MODEL_CD,MODEL_DESC,STRAT_TYPE,RISK_LVL
+MDL-CONS,Capital Preservation,Income,1
+MDL-INCM,Income Plus,Income,2
+MDL-BAL,Balanced Growth,Balanced,3
+MDL-GROW,Long Term Growth,Growth,4
+MDL-AGGR,Aggressive Growth,Growth,5
+MDL-THEM,Thematic Technology,Thematic,5

@@ -1,0 +1,82 @@
+CLIENT_ID,CLIENT_TYPE,FIRST_NAME,LAST_NAME,LEGAL_NAME,DATE_OF_BIRTH,EMAIL,PHONE,STATE,HOUSEHOLD_ID
+CL-1001,Individual,Grace,Hartwell,Grace Hartwell,1975-01-01,grace.hartwell1001@example.test,415-824-3426,TX,HH2000
+CL-1002,Individual,Tomas,Okafor,Tomas Okafor,1962-10-26,tomas.okafor1002@example.test,312-705-9427,CT,HH2001
+CL-1003,Individual,Omar,Lindqvist,Omar Lindqvist,1951-11-20,omar.lindqvist1003@example.test,212-788-5322,PA,HH2002
+CL-1004,Individual,Lucia,Lindqvist,Lucia Lindqvist,1955-11-06,lucia.lindqvist1004@example.test,415-631-8667,NY,HH2002
+CL-1005,Individual,Mei,Marchetti,Mei Marchetti,1952-11-13,mei.marchetti1005@example.test,312-228-8744,CT,HH2003
+CL-1006,Individual,Naomi,Nakamura,Naomi Nakamura,1956-10-28,naomi.nakamura1006@example.test,312-286-4397,WA,HH2004
+CL-1007,Individual,Hannah,Nakamura,Hannah Nakamura,1952-10-28,hannah.nakamura1007@example.test,860-976-3683,MA,HH2004
+CL-1008,Individual,Ava,Nakamura,Ava Nakamura,2004-06-01,ava.nakamura1008@example.test,212-913-3569,CA,HH2004
+CL-1009,Individual,Felix,Abernathy,Felix Abernathy,1973-07-28,felix.abernathy1009@example.test,860-800-4194,NY,HH2005
+CL-1010,Individual,Ethan,Abernathy,Ethan Abernathy,1958-04-21,ethan.abernathy1010@example.test,860-382-4839,IL,HH2005
+CL-1011,Individual,Zoe,Abernathy,Zoe Abernathy,2006-04-18,zoe.abernathy1011@example.test,860-218-9747,CA,HH2005
+CL-1012,Individual,Clara,Delacroix,Clara Delacroix,1965-01-24,clara.delacroix1012@example.test,415-895-1147,WA,HH2006
+CL-1013,Individual,Louis,Delacroix,Louis Delacroix,1960-12-20,louis.delacroix1013@example.test,415-235-9516,CT,HH2006
+CL-1014,Individual,Caleb,Delacroix,Caleb Delacroix,2001-12-16,caleb.delacroix1014@example.test,206-955-7274,TX,HH2006
+CL-1015,Individual,Nora,Whitfield,Nora Whitfield,1949-02-25,nora.whitfield1015@example.test,312-256-1809,NJ,HH2007
+CL-1016,Individual,Omar,Whitfield,Omar Whitfield,1984-10-27,omar.whitfield1016@example.test,860-803-4612,WA,HH2007
+CL-1017,Trust,,,Whitfield Family Trust,,office@whitfield1017.test,617-258-9537,NJ,HH2007
+CL-1018,Individual,Mei,Castellano,Mei Castellano,1965-03-25,mei.castellano1018@example.test,617-345-8007,IL,HH2008
+CL-1019,Individual,James,Ramanathan,James Ramanathan,1967-01-14,james.ramanathan1019@example.test,860-371-2637,IL,HH2009
+CL-1020,Individual,Louis,Ramanathan,Louis Ramanathan,1953-06-02,louis.ramanathan1020@example.test,415-770-4044,FL,HH2009
+CL-1021,Individual,Andre,Fairbanks,Andre Fairbanks,1959-10-01,andre.fairbanks1021@example.test,312-289-2425,FL,HH2010
+CL-1022,Individual,Victor,Fairbanks,Victor Fairbanks,1976-07-10,victor.fairbanks1022@example.test,860-210-7371,IL,HH2010
+CL-1023,Individual,Lucia,Oyelaran,Lucia Oyelaran,1970-01-27,lucia.oyelaran1023@example.test,617-595-1551,CT,HH2011
+CL-1024,Individual,Isabel,Kowalski,Isabel Kowalski,1980-09-26,isabel.kowalski1024@example.test,860-569-4501,NJ,HH2012
+CL-1025,Individual,Elena,Kowalski,Elena Kowalski,1972-02-02,elena.kowalski1025@example.test,312-718-5784,MA,HH2012
+CL-1026,Individual,Naomi,Brightwater,Naomi Brightwater,1974-02-03,naomi.brightwater1026@example.test,617-421-1374,FL,HH2013
+CL-1027,Business,,,Brightwater Holdings LLC,,office@brightwater1027.test,617-728-3490,FL,HH2013
+CL-1028,Individual,Sofia,Alvarez,Sofia Alvarez,1965-06-17,sofia.alvarez1028@example.test,206-705-4839,WA,HH2014
+CL-1029,Individual,Omar,Thornbury,Omar Thornbury,1954-04-27,omar.thornbury1029@example.test,212-362-5495,PA,HH2015
+CL-1030,Individual,Henry,Sandoval,Henry Sandoval,1952-07-01,henry.sandoval1030@example.test,312-851-2775,CT,HH2016
+CL-1031,Trust,,,Sandoval Family Trust,,office@sandoval1031.test,617-769-8812,CT,HH2016
+CL-1032,Individual,Tara,Eriksen,Tara Eriksen,1966-06-11,tara.eriksen1032@example.test,860-826-9398,WA,HH2017
+CL-1033,Individual,Tomas,Eriksen,Tomas Eriksen,1970-02-20,tomas.eriksen1033@example.test,617-852-2598,PA,HH2017
+CL-1034,Individual,Isabel,Pemberton,Isabel Pemberton,1956-04-10,isabel.pemberton1034@example.test,212-801-5972,WA,HH2018
+CL-1035,Individual,Raj,Pemberton,Raj Pemberton,1971-05-14,raj.pemberton1035@example.test,312-228-7360,WA,HH2018
+CL-1036,Individual,Ava,Pemberton,Ava Pemberton,2007-12-15,ava.pemberton1036@example.test,206-441-0918,TX,HH2018
+CL-1037,Individual,James,Guerrero,James Guerrero,1952-12-18,james.guerrero1037@example.test,617-795-4999,PA,HH2019
+CL-1038,Individual,James,Guerrero,James Guerrero,1962-05-11,james.guerrero1038@example.test,206-282-6057,FL,HH2019
+CL-1039,Individual,Clara,Ashworth,Clara Ashworth,1970-07-17,clara.ashworth1039@example.test,860-653-2790,TX,HH2020
+CL-1040,Individual,Tara,Ashworth,Tara Ashworth,1981-05-09,tara.ashworth1040@example.test,617-312-9898,NJ,HH2020
+CL-1041,Individual,James,Yamamoto,James Yamamoto,1969-11-20,james.yamamoto1041@example.test,312-892-1015,TX,HH2021
+CL-1042,Individual,Tomas,Yamamoto,Tomas Yamamoto,1974-05-05,tomas.yamamoto1042@example.test,860-318-9921,WA,HH2021
+CL-1043,Individual,Oliver,Yamamoto,Oliver Yamamoto,2005-11-22,oliver.yamamoto1043@example.test,415-353-8588,TX,HH2021
+CL-1044,Individual,Grace,Dunleavy,Grace Dunleavy,1973-11-23,grace.dunleavy1044@example.test,206-292-7983,FL,HH2022
+CL-1045,Individual,Clara,Dunleavy,Clara Dunleavy,1982-07-03,clara.dunleavy1045@example.test,415-232-0287,CT,HH2022
+CL-1046,Individual,Henry,Villanueva,Henry Villanueva,1969-09-10,henry.villanueva1046@example.test,206-780-0286,WA,HH2023
+CL-1047,Individual,Clara,Villanueva,Clara Villanueva,1951-01-05,clara.villanueva1047@example.test,617-594-6126,MA,HH2023
+CL-1048,Individual,Zoe,Villanueva,Zoe Villanueva,1998-09-17,zoe.villanueva1048@example.test,212-550-5261,NJ,HH2023
+CL-1049,Individual,Nora,Stoneham,Nora Stoneham,1963-04-22,nora.stoneham1049@example.test,617-364-1733,NY,HH2024
+CL-1050,Business,,,Stoneham Holdings LLC,,office@stoneham1050.test,617-723-3110,NY,HH2024
+CL-1051,Individual,Mei,Bergstrom,Mei Bergstrom,1968-09-26,mei.bergstrom1051@example.test,312-918-3942,CA,HH2025
+CL-1052,Individual,Priya,Bergstrom,Priya Bergstrom,1983-05-31,priya.bergstrom1052@example.test,415-950-6354,IL,HH2025
+CL-1053,Individual,Louis,Achebe,Louis Achebe,1955-01-26,louis.achebe1053@example.test,860-709-3876,NY,HH2026
+CL-1054,Individual,Nora,Achebe,Nora Achebe,1962-08-09,nora.achebe1054@example.test,860-720-0576,NJ,HH2026
+CL-1055,Trust,,,Achebe Family Trust,,office@achebe1055.test,617-691-0954,NY,HH2026
+CL-1056,Individual,Ingrid,Montclair,Ingrid Montclair,1964-10-19,ingrid.montclair1056@example.test,206-328-0123,WA,HH2027
+CL-1057,Individual,Elena,Montclair,Elena Montclair,1971-05-12,elena.montclair1057@example.test,206-669-3246,CT,HH2027
+CL-1058,Individual,Lucia,Rosenthal,Lucia Rosenthal,1959-10-05,lucia.rosenthal1058@example.test,415-310-2352,WA,HH2028
+CL-1059,Individual,Isabel,Rosenthal,Isabel Rosenthal,1957-11-20,isabel.rosenthal1059@example.test,206-940-2360,MA,HH2028
+CL-1060,Individual,Zoe,Rosenthal,Zoe Rosenthal,2006-11-30,zoe.rosenthal1060@example.test,312-757-2538,IL,HH2028
+CL-1061,Individual,Ingrid,Quinlan,Ingrid Quinlan,1965-06-05,ingrid.quinlan1061@example.test,312-386-0044,PA,HH2029
+CL-1062,Individual,Omar,Haldane,Omar Haldane,1979-04-09,omar.haldane1062@example.test,617-460-9154,TX,HH2030
+CL-1063,Individual,Peter,Mukherjee,Peter Mukherjee,1958-12-24,peter.mukherjee1063@example.test,617-540-9681,FL,HH2031
+CL-1064,Individual,Grace,Mukherjee,Grace Mukherjee,1965-11-30,grace.mukherjee1064@example.test,415-577-0759,FL,HH2031
+CL-1065,Individual,Maya,Mukherjee,Maya Mukherjee,2008-01-11,maya.mukherjee1065@example.test,415-873-5261,NY,HH2031
+CL-1066,Individual,Isabel,Ostrander,Isabel Ostrander,1960-01-23,isabel.ostrander1066@example.test,617-474-6521,IL,HH2032
+CL-1067,Individual,Victor,Fontaine,Victor Fontaine,1967-01-14,victor.fontaine1067@example.test,206-634-7623,MA,HH2033
+CL-1068,Individual,Isabel,Fontaine,Isabel Fontaine,1984-09-24,isabel.fontaine1068@example.test,312-983-7626,NY,HH2033
+CL-1069,Individual,Sofia,Kingsley,Sofia Kingsley,1956-09-03,sofia.kingsley1069@example.test,860-363-5234,FL,HH2034
+CL-1070,Business,,,Kingsley Holdings LLC,,office@kingsley1070.test,617-223-9810,FL,HH2034
+CL-1071,Individual,Samuel,Tambe,Samuel Tambe,1959-07-25,samuel.tambe1071@example.test,206-813-6643,CA,HH2035
+CL-1072,Individual,Peter,Larkspur,Peter Larkspur,1958-10-01,peter.larkspur1072@example.test,212-781-3902,NY,HH2036
+CL-1073,Individual,Felix,Larkspur,Felix Larkspur,1960-10-04,felix.larkspur1073@example.test,617-279-1751,PA,HH2036
+CL-1074,Individual,Ethan,Whitcombe,Ethan Whitcombe,1970-12-25,ethan.whitcombe1074@example.test,415-805-3656,TX,HH2037
+CL-1075,Individual,Marcus,Whitcombe,Marcus Whitcombe,1978-01-28,marcus.whitcombe1075@example.test,415-473-0926,CT,HH2037
+CL-1076,Trust,,,Whitcombe Family Trust,,office@whitcombe1076.test,617-995-0239,TX,HH2037
+CL-1077,Individual,Lucia,Navarro,Lucia Navarro,1978-08-16,lucia.navarro1077@example.test,206-812-2792,FL,HH2038
+CL-1078,Individual,Mei,Navarro,Mei Navarro,1980-04-07,mei.navarro1078@example.test,312-425-6925,FL,HH2038
+CL-1079,Individual,Tara,Prescott,Tara Prescott,1948-09-17,tara.prescott1079@example.test,415-748-3552,IL,HH2039
+CL-1080,Individual,Louis,Prescott,Louis Prescott,1971-02-14,louis.prescott1080@example.test,212-296-3055,WA,HH2039
+CL-1081,Trust,,,Prescott Family Trust,,office@prescott1081.test,617-767-7709,IL,HH2039

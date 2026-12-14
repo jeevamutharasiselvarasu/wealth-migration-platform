@@ -1,0 +1,13 @@
+ADVISOR_ID,FULL_NAME,EMAIL,BRANCH_CODE,HIRE_DATE,STATUS,TERMINATED_ON
+ADV100,James Sandoval,james.sandoval@advisory-demo.test,B100,2015-06-08,Active,
+ADV101,Louis Eriksen,louis.eriksen@advisory-demo.test,B200,2008-05-01,Active,
+ADV102,Andre Ostrander,andre.ostrander@advisory-demo.test,B300,2022-06-26,Active,
+ADV103,Nora Castellano,nora.castellano@advisory-demo.test,B400,2011-06-23,Terminated,2024-05-02
+ADV104,Marcus Prescott,marcus.prescott@advisory-demo.test,B500,2012-04-19,Active,
+ADV105,Ingrid Villanueva,ingrid.villanueva@advisory-demo.test,B100,2012-02-26,Active,
+ADV106,Ethan Yamamoto,ethan.yamamoto@advisory-demo.test,B200,2022-06-09,Active,
+ADV107,Tara Alvarez,tara.alvarez@advisory-demo.test,B300,2016-05-19,Active,
+ADV108,Omar Navarro,omar.navarro@advisory-demo.test,B400,2015-04-24,Active,
+ADV109,Priya Oyelaran,priya.oyelaran@advisory-demo.test,B500,2020-04-07,Active,
+B-E7010,Isabel Guerrero,isabel.guerrero@advisory-demo.test,B100,,Active,
+B-E7011,Mei Mukherjee,mei.mukherjee@advisory-demo.test,B200,,Terminated,2025-05-19

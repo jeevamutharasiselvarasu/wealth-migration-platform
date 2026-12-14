@@ -1,0 +1,7 @@
+MODEL_ID,MODEL_NAME,STRATEGY,RISK_LEVEL
+MDL-CONS,Capital Preservation,Income,Conservative
+MDL-INCM,Income Plus,Income,Moderately Conservative
+MDL-BAL,Balanced Growth,Balanced,Moderate
+MDL-GROW,Long Term Growth,Growth,Growth
+MDL-AGGR,Aggressive Growth,Growth,Aggressive
+MDL-THEM,Thematic Technology,Thematic,Aggressive

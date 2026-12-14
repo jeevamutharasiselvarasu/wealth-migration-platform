@@ -1,0 +1,35 @@
+Migration notes from the integration team - Legacy firm to our platform
+(written quickly after the kickoff call, not a formal spec - please ask if anything is unclear)
+
+HOUSEHOLDS
+
+The household master has the name as "Hartwell, Grace & Louis". We only want the family name on our side, so take whatever comes before the comma and add the word Family - "Hartwell Family". Status is a single letter in their system. A means active. Anything else (I or C) we treat as inactive. Their open date is month/day/year, we store dates the normal way, year-month-day. The branch just carries across.
+The members file tells you who belongs to which household. The person flagged Y in the primary column is the primary client for that household.
+
+CLIENTS
+
+Clients come in two files: one for people and one for trusts and companies. For a person, the legal name is first name and last name with a space between. Their date of birth is eight digits with no separators (year, month, day) - convert it to the normal date. For the entity file the name is just the entity name, there is no date of birth, and the kind column tells you what it is: TR means a Trust, LLC means a Business. People are Individuals.
+Phone numbers are a mess - brackets, dots, no separators. We want 617-555-0142 style, ten digits with dashes. Emails should all be lower case. Each client's household comes from the members file.
+
+ADVISORS
+
+Advisors live in two systems. System A has an advisor ID, a name written "Last, First", the branch code, the hire date and a status (ACT or TRM). System B has an employee number, first and last name separately, an email, an office name and a termination date if they have left. Most advisors are in both, so line them up by name. The advisor ID we keep is the system A ID when there is one; if the person is only in system B, use B- followed by the employee number. Full name on our side is first name then last name. The email comes from system B, in lower case. Hire date only exists in system A, so leave it blank for system B only people. Branch code comes from system A; when someone is only in system B, look up their office name in the Offices sheet of the crosswalk workbook. Someone is Terminated if system B has a termination date (or system A says TRM), otherwise Active, and we keep the termination date.
+
+ACCOUNTS
+
+An account belongs to a client, and the client has to exist in one of the two client files - if it does not, do not migrate the account, report it. The account type comes through in lots of spellings. Individual, IND and INDIV all mean Individual. JTWROS, JOINT and Joint Tenants mean Joint. ROLLOVER IRA, IRA-R and Rollover IRA mean IRA Rollover. ROTH and ROTH IRA mean Roth IRA. TRUST and TR mean Trust. Anything else is rejected and reported, we will not guess.
+The custodian is a code, C01 and so on; the Custodians sheet in the crosswalk workbook has the names. An account is Open unless it has a close date, then it is Closed, and we keep the close date. Their dates look like 10-Sep-2021.
+The advisor on an account is written either as a system A ID (ADV106) or as a system B employee number (E7003). If it is an employee number for someone who also has a system A ID, use the system A ID, so every account points at the same advisor ID we created above.
+If an account has no model, put UNMANAGED. Joint owners and other owners come from the account owners file - carry the role across as it is, but only for accounts we migrate.
+
+REP IDs - this one involves the vendor
+
+The rep ID is not in any of their files. We take the account number from the accounts file and the branch code of that account's advisor, and send those two columns to the vendor. The vendor sends back one more file. In that file there is a column called X_REF_CD, and that is what we use as the rep ID for the account. Match the vendor's rows on both the account number and the branch code. If the vendor does not send anything back for an account, migrate the account anyway with a blank rep ID and tell us about it.
+
+MODELS
+
+Models come as a header file and a weights file. The risk level is a number from 1 to 5: 1 is Conservative, 2 is Moderately Conservative, 3 is Moderate, 4 is Growth and 5 is Aggressive. A model's weights must add up to exactly 100. If they do not, hold the whole model's holdings back and report it - do not load part of it.
+
+TRANSACTIONS
+
+2024 is a CSV and 2025 is an Excel workbook, and the columns have different names (the 2025 sheet calls the account "Account" and the amount "Net Amount"). Keep their transaction reference as the ID. The 2024 type codes are BUY, SEL, DIV and FEE; 2025 spells them Buy, Sell, Dividend and Fee. We want Buy, Sell, Dividend and Fee. In the CSV, amounts look like $1,234.50, and an amount in brackets such as (2,670.08) is negative. Buys and fees take money out, so they are negative; sells and dividends are positive. Dividends and fees have no quantity or price. Do not load transactions for accounts we did not migrate - hold them with the account and count them.

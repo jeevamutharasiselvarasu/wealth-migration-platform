@@ -1,0 +1,305 @@
+{
+ "system": "Demo target",
+ "tables": [
+  {
+   "name": "TARGET_HOUSEHOLD",
+   "columns": [
+    {
+     "name": "HOUSEHOLD_ID",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "HOUSEHOLD_NAME",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "PRIMARY_CLIENT_ID",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "STATUS",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "OPENED_ON",
+     "type": "date",
+     "required": false
+    },
+    {
+     "name": "BRANCH_CODE",
+     "type": "string",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "TARGET_CLIENT",
+   "columns": [
+    {
+     "name": "CLIENT_ID",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "CLIENT_TYPE",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "FIRST_NAME",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "LAST_NAME",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "LEGAL_NAME",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "DATE_OF_BIRTH",
+     "type": "date",
+     "required": false
+    },
+    {
+     "name": "EMAIL",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "PHONE",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "STATE",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "HOUSEHOLD_ID",
+     "type": "string",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "TARGET_ADVISOR",
+   "columns": [
+    {
+     "name": "ADVISOR_ID",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "FULL_NAME",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "EMAIL",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "BRANCH_CODE",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "HIRE_DATE",
+     "type": "date",
+     "required": false
+    },
+    {
+     "name": "STATUS",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "TERMINATED_ON",
+     "type": "date",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "TARGET_MODEL",
+   "columns": [
+    {
+     "name": "MODEL_ID",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "MODEL_NAME",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "STRATEGY",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "RISK_LEVEL",
+     "type": "string",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "TARGET_MODEL_HOLDING",
+   "columns": [
+    {
+     "name": "MODEL_ID",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "SYMBOL",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "WEIGHT_PERCENT",
+     "type": "decimal",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "TARGET_ACCOUNT",
+   "columns": [
+    {
+     "name": "ACCOUNT_ID",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "CLIENT_ID",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "HOUSEHOLD_ID",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "ADVISOR_ID",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "REP_ID",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "MODEL_ID",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "ACCOUNT_TYPE",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "CUSTODIAN",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "STATUS",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "OPENED_ON",
+     "type": "date",
+     "required": false
+    },
+    {
+     "name": "CLOSED_ON",
+     "type": "date",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "TARGET_ACCOUNT_OWNER",
+   "columns": [
+    {
+     "name": "ACCOUNT_ID",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "CLIENT_ID",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "OWNER_ROLE",
+     "type": "string",
+     "required": false
+    }
+   ]
+  },
+  {
+   "name": "TARGET_TRANSACTION",
+   "columns": [
+    {
+     "name": "TRANSACTION_ID",
+     "type": "string",
+     "required": true
+    },
+    {
+     "name": "ACCOUNT_ID",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "TRADE_DATE",
+     "type": "date",
+     "required": false
+    },
+    {
+     "name": "TRANSACTION_TYPE",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "SYMBOL",
+     "type": "string",
+     "required": false
+    },
+    {
+     "name": "QUANTITY",
+     "type": "decimal",
+     "required": false
+    },
+    {
+     "name": "PRICE",
+     "type": "decimal",
+     "required": false
+    },
+    {
+     "name": "AMOUNT",
+     "type": "decimal",
+     "required": false
+    }
+   ]
+  }
+ ]
+}

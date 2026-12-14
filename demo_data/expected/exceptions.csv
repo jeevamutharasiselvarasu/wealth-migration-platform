@@ -1,0 +1,10 @@
+ENTITY,KEY,REASON
+MODEL_HOLDING,MDL-THEM,"Model weights sum to 99, not 100; holdings are held back for review"
+ACCOUNT,AC-100232,Account type code XYZ is not in the approved list
+ACCOUNT,AC-100290,Client CL-9999 does not exist in either client file
+ACCOUNT_REP_ID,AC-100327,Vendor returned no rep ID for this account and branch; migrated with a blank rep ID
+ACCOUNT,AC-100393,Account type code XYZ is not in the approved list
+ACCOUNT_REP_ID,AC-100452,Vendor returned no rep ID for this account and branch; migrated with a blank rep ID
+ACCOUNT,AC-100490,Client CL-9998 does not exist in either client file
+ACCOUNT_REP_ID,AC-100547,Vendor returned no rep ID for this account and branch; migrated with a blank rep ID
+TRANSACTION,25 rows,Transactions on accounts that were not migrated are held back with their account
