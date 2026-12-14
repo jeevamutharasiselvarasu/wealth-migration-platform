@@ -22,7 +22,7 @@ The custodian is a code, C01 and so on; the Custodians sheet in the crosswalk wo
 The advisor on an account is written either as a system A ID (ADV106) or as a system B employee number (E7003). If it is an employee number for someone who also has a system A ID, use the system A ID, so every account points at the same advisor ID we created above.
 If an account has no model, put UNMANAGED. Joint owners and other owners come from the account owners file - carry the role across as it is, but only for accounts we migrate.
 
-REP IDs - this one involves the vendor
+REP IDS - this one involves the vendor
 
 The rep ID is not in any of their files. We take the account number from the accounts file and the branch code of that account's advisor, and send those two columns to the vendor. The vendor sends back one more file. In that file there is a column called X_REF_CD, and that is what we use as the rep ID for the account. Match the vendor's rows on both the account number and the branch code. If the vendor does not send anything back for an account, migrate the account anyway with a blank rep ID and tell us about it.
 

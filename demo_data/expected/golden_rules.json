@@ -1,0 +1,1429 @@
+{
+ "HOUSEHOLDS": [
+  {
+   "target_table": "TARGET_HOUSEHOLD",
+   "target_field": "HOUSEHOLD_NAME",
+   "sources": [
+    {
+     "file": "hh_master.csv",
+     "column": "HH_NAME"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "SPLIT_PART",
+     "params": {
+      "delimiter": ",",
+      "index": 0
+     }
+    },
+    {
+     "kind": "TEMPLATE",
+     "params": {
+      "template": "{0} Family"
+     }
+    }
+   ],
+   "explanation": "Family name before the comma, followed by the word Family.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "We only want the family name on our side, so take whatever comes before the comma and add the word Family - \"Hartwell Family\".",
+     "quote": "take whatever comes before the comma and add the word Family",
+     "section": "HOUSEHOLDS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_HOUSEHOLD",
+   "target_field": "STATUS",
+   "sources": [
+    {
+     "file": "hh_master.csv",
+     "column": "STATUS_CD"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "VALUE_MAP",
+     "params": {
+      "map": {
+       "A": "Active"
+      },
+      "default": "Inactive"
+     }
+    }
+   ],
+   "explanation": "A is Active; every other code is Inactive.",
+   "confidence": 0.93,
+   "evidence": [
+    {
+     "segment_text": "A means active.",
+     "quote": "A means active",
+     "section": "HOUSEHOLDS"
+    },
+    {
+     "segment_text": "Anything else (I or C) we treat as inactive.",
+     "quote": "Anything else (I or C) we treat as inactive",
+     "section": "HOUSEHOLDS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_HOUSEHOLD",
+   "target_field": "OPENED_ON",
+   "sources": [
+    {
+     "file": "hh_master.csv",
+     "column": "OPEN_DT"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "DATE_CONVERT",
+     "params": {
+      "input_formats": [
+       "MM/DD/YYYY"
+      ]
+     }
+    }
+   ],
+   "explanation": "Month/day/year dates become year-month-day.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "Their open date is month/day/year, we store dates the normal way, year-month-day.",
+     "quote": "Their open date is month/day/year",
+     "section": "HOUSEHOLDS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_HOUSEHOLD",
+   "target_field": "BRANCH_CODE",
+   "sources": [
+    {
+     "file": "hh_master.csv",
+     "column": "BRANCH_CD"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "COPY",
+     "params": {}
+    }
+   ],
+   "explanation": "Branch carries across.",
+   "confidence": 0.9,
+   "evidence": [
+    {
+     "segment_text": "The branch just carries across.",
+     "quote": "The branch just carries across",
+     "section": "HOUSEHOLDS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_HOUSEHOLD",
+   "target_field": "PRIMARY_CLIENT_ID",
+   "sources": [
+    {
+     "file": "hh_members.csv",
+     "column": "CLIENT_NO"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "PICK_FLAGGED",
+     "params": {
+      "file": "hh_members.csv",
+      "group_column": "HH_ID",
+      "flag_column": "PRIMARY_FLG",
+      "flag_value": "Y",
+      "return_column": "CLIENT_NO"
+     }
+    }
+   ],
+   "explanation": "The member flagged Y is the household's primary client.",
+   "confidence": 0.9,
+   "evidence": [
+    {
+     "segment_text": "The person flagged Y in the primary column is the primary client for that household.",
+     "quote": "The person flagged Y in the primary column is the primary client for that household",
+     "section": "HOUSEHOLDS"
+    }
+   ],
+   "assumptions": []
+  }
+ ],
+ "CLIENTS": [
+  {
+   "target_table": "TARGET_CLIENT",
+   "target_field": "*",
+   "sources": [
+    {
+     "file": "clients_individuals.csv",
+     "column": "CLIENT_NO"
+    },
+    {
+     "file": "clients_entities.csv",
+     "column": "CLIENT_NO"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "UNION_FILES",
+     "params": {
+      "files": [
+       "clients_individuals.csv",
+       "clients_entities.csv"
+      ]
+     }
+    }
+   ],
+   "explanation": "People and entities together form the client list.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "Clients come in two files: one for people and one for trusts and companies.",
+     "quote": "Clients come in two files: one for people and one for trusts and companies",
+     "section": "CLIENTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_CLIENT",
+   "target_field": "LEGAL_NAME",
+   "sources": [
+    {
+     "file": "clients_individuals.csv",
+     "column": "FNAME"
+    },
+    {
+     "file": "clients_individuals.csv",
+     "column": "LNAME"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "CONCAT",
+     "params": {
+      "separator": " "
+     }
+    }
+   ],
+   "explanation": "First and last name with a space.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "For a person, the legal name is first name and last name with a space between.",
+     "quote": "the legal name is first name and last name with a space between",
+     "section": "CLIENTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_CLIENT",
+   "target_field": "LEGAL_NAME",
+   "sources": [
+    {
+     "file": "clients_entities.csv",
+     "column": "ENTITY_NAME"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "COPY",
+     "params": {}
+    }
+   ],
+   "explanation": "Entities use the entity name.",
+   "confidence": 0.9,
+   "evidence": [
+    {
+     "segment_text": "For the entity file the name is just the entity name, there is no date of birth, and the kind column tells you what it is: TR means a Trust, LLC means a Business.",
+     "quote": "For the entity file the name is just the entity name",
+     "section": "CLIENTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_CLIENT",
+   "target_field": "DATE_OF_BIRTH",
+   "sources": [
+    {
+     "file": "clients_individuals.csv",
+     "column": "DOB"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "DATE_CONVERT",
+     "params": {
+      "input_formats": [
+       "YYYYMMDD"
+      ]
+     }
+    }
+   ],
+   "explanation": "Eight digits, year first, become a date.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "Their date of birth is eight digits with no separators (year, month, day) - convert it to the normal date.",
+     "quote": "Their date of birth is eight digits with no separators (year, month, day) - convert it to the normal date",
+     "section": "CLIENTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_CLIENT",
+   "target_field": "CLIENT_TYPE",
+   "sources": [
+    {
+     "file": "clients_entities.csv",
+     "column": "ENTITY_KIND"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "VALUE_MAP",
+     "params": {
+      "map": {
+       "TR": "Trust",
+       "LLC": "Business"
+      },
+      "strict": true
+     }
+    }
+   ],
+   "explanation": "TR is a Trust and LLC is a Business.",
+   "confidence": 0.92,
+   "evidence": [
+    {
+     "segment_text": "For the entity file the name is just the entity name, there is no date of birth, and the kind column tells you what it is: TR means a Trust, LLC means a Business.",
+     "quote": "TR means a Trust, LLC means a Business",
+     "section": "CLIENTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_CLIENT",
+   "target_field": "CLIENT_TYPE",
+   "sources": [
+    {
+     "file": "clients_individuals.csv",
+     "column": "CLIENT_NO"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "CONSTANT",
+     "params": {
+      "value": "Individual"
+     }
+    }
+   ],
+   "explanation": "People are Individuals.",
+   "confidence": 0.9,
+   "evidence": [
+    {
+     "segment_text": "People are Individuals.",
+     "quote": "People are Individuals",
+     "section": "CLIENTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_CLIENT",
+   "target_field": "PHONE",
+   "sources": [
+    {
+     "file": "clients_individuals.csv",
+     "column": "PHONE"
+    },
+    {
+     "file": "clients_entities.csv",
+     "column": "PHONE"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "FORMAT_DIGITS",
+     "params": {
+      "pattern": "XXX-XXX-XXXX"
+     }
+    }
+   ],
+   "explanation": "Ten digits laid out with dashes.",
+   "confidence": 0.93,
+   "evidence": [
+    {
+     "segment_text": "We want 617-555-0142 style, ten digits with dashes.",
+     "quote": "We want 617-555-0142 style, ten digits with dashes",
+     "section": "CLIENTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_CLIENT",
+   "target_field": "EMAIL",
+   "sources": [
+    {
+     "file": "clients_individuals.csv",
+     "column": "EMAIL"
+    },
+    {
+     "file": "clients_entities.csv",
+     "column": "EMAIL"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "CASE",
+     "params": {
+      "mode": "lower"
+     }
+    }
+   ],
+   "explanation": "Emails in lower case.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "Emails should all be lower case.",
+     "quote": "Emails should all be lower case",
+     "section": "CLIENTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_CLIENT",
+   "target_field": "HOUSEHOLD_ID",
+   "sources": [
+    {
+     "file": "hh_members.csv",
+     "column": "CLIENT_NO"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "JOIN_LOOKUP",
+     "params": {
+      "file": "hh_members.csv",
+      "left_key": "CLIENT_NO",
+      "right_key": "CLIENT_NO",
+      "return_column": "HH_ID"
+     }
+    }
+   ],
+   "explanation": "The household comes from the members file.",
+   "confidence": 0.9,
+   "evidence": [
+    {
+     "segment_text": "Each client's household comes from the members file.",
+     "quote": "Each client's household comes from the members file",
+     "section": "CLIENTS"
+    }
+   ],
+   "assumptions": []
+  }
+ ],
+ "ADVISORS": [
+  {
+   "target_table": "TARGET_ADVISOR",
+   "target_field": "*",
+   "sources": [
+    {
+     "file": "advisors_system_a.csv",
+     "column": "ADV_NAME"
+    },
+    {
+     "file": "advisors_system_b.csv",
+     "column": "LAST_NM"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "MATCH_MERGE",
+     "params": {
+      "files": [
+       "advisors_system_a.csv",
+       "advisors_system_b.csv"
+      ],
+      "match_on": [
+       {
+        "left": {
+         "file": "advisors_system_a.csv",
+         "column": "ADV_NAME"
+        },
+        "right": {
+         "file": "advisors_system_b.csv",
+         "column": "LAST_NM"
+        }
+       }
+      ],
+      "precedence": [
+       "advisors_system_a.csv",
+       "advisors_system_b.csv"
+      ],
+      "note": "System A name is 'Last, First'; system B has first and last separately."
+     }
+    }
+   ],
+   "explanation": "The same advisor in both systems is matched by name and merged.",
+   "confidence": 0.85,
+   "evidence": [
+    {
+     "segment_text": "Most advisors are in both, so line them up by name.",
+     "quote": "Most advisors are in both, so line them up by name",
+     "section": "ADVISORS"
+    }
+   ],
+   "assumptions": [
+    "Name matching compares 'Last, First' with the two system B name columns."
+   ]
+  },
+  {
+   "target_table": "TARGET_ADVISOR",
+   "target_field": "ADVISOR_ID",
+   "sources": [
+    {
+     "file": "advisors_system_a.csv",
+     "column": "ADV_ID"
+    },
+    {
+     "file": "advisors_system_b.csv",
+     "column": "EMP_NO"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "COALESCE_SOURCES",
+     "params": {
+      "order": [
+       {
+        "file": "advisors_system_a.csv",
+        "column": "ADV_ID"
+       },
+       {
+        "file": "advisors_system_b.csv",
+        "column": "EMP_NO",
+        "prefix": "B-"
+       }
+      ]
+     }
+    }
+   ],
+   "explanation": "System A ID if present, otherwise B- plus the employee number.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "The advisor ID we keep is the system A ID when there is one; if the person is only in system B, use B- followed by the employee number.",
+     "quote": "The advisor ID we keep is the system A ID when there is one; if the person is only in system B, use B- followed by the employee number",
+     "section": "ADVISORS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_ADVISOR",
+   "target_field": "FULL_NAME",
+   "sources": [
+    {
+     "file": "advisors_system_b.csv",
+     "column": "FIRST_NM"
+    },
+    {
+     "file": "advisors_system_b.csv",
+     "column": "LAST_NM"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "CONCAT",
+     "params": {
+      "separator": " "
+     }
+    }
+   ],
+   "explanation": "First name then last name.",
+   "confidence": 0.92,
+   "evidence": [
+    {
+     "segment_text": "Full name on our side is first name then last name.",
+     "quote": "Full name on our side is first name then last name",
+     "section": "ADVISORS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_ADVISOR",
+   "target_field": "EMAIL",
+   "sources": [
+    {
+     "file": "advisors_system_b.csv",
+     "column": "EMAIL_ADDR"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "CASE",
+     "params": {
+      "mode": "lower"
+     }
+    }
+   ],
+   "explanation": "System B email, lower case.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "The email comes from system B, in lower case.",
+     "quote": "The email comes from system B, in lower case",
+     "section": "ADVISORS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_ADVISOR",
+   "target_field": "HIRE_DATE",
+   "sources": [
+    {
+     "file": "advisors_system_a.csv",
+     "column": "HIRE_DT"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "DATE_CONVERT",
+     "params": {
+      "input_formats": [
+       "MM/DD/YYYY"
+      ]
+     }
+    }
+   ],
+   "explanation": "System A hire date; blank when the advisor is only in system B.",
+   "confidence": 0.9,
+   "evidence": [
+    {
+     "segment_text": "Hire date only exists in system A, so leave it blank for system B only people.",
+     "quote": "Hire date only exists in system A, so leave it blank for system B only people",
+     "section": "ADVISORS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_ADVISOR",
+   "target_field": "BRANCH_CODE",
+   "sources": [
+    {
+     "file": "advisors_system_a.csv",
+     "column": "BRANCH_CD"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "COPY",
+     "params": {}
+    }
+   ],
+   "explanation": "Branch code from system A.",
+   "confidence": 0.9,
+   "evidence": [
+    {
+     "segment_text": "Branch code comes from system A; when someone is only in system B, look up their office name in the Offices sheet of the crosswalk workbook.",
+     "quote": "Branch code comes from system A",
+     "section": "ADVISORS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_ADVISOR",
+   "target_field": "BRANCH_CODE",
+   "sources": [
+    {
+     "file": "advisors_system_b.csv",
+     "column": "OFFICE_NM"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "CROSSWALK",
+     "params": {
+      "workbook": "crosswalks.xlsx",
+      "sheet": "Offices",
+      "key_column": "OFFICE_NM",
+      "value_column": "BRANCH_CD"
+     }
+    }
+   ],
+   "explanation": "For system B only advisors, the office name is looked up in the Offices sheet.",
+   "confidence": 0.92,
+   "evidence": [
+    {
+     "segment_text": "Branch code comes from system A; when someone is only in system B, look up their office name in the Offices sheet of the crosswalk workbook.",
+     "quote": "when someone is only in system B, look up their office name in the Offices sheet of the crosswalk workbook",
+     "section": "ADVISORS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_ADVISOR",
+   "target_field": "STATUS",
+   "sources": [
+    {
+     "file": "advisors_system_b.csv",
+     "column": "TERM_DT"
+    },
+    {
+     "file": "advisors_system_a.csv",
+     "column": "ADV_STATUS"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "CONDITIONAL",
+     "params": {
+      "when": {
+       "column": "TERM_DT",
+       "op": "NOT_BLANK"
+      },
+      "then": "Terminated",
+      "else": "Active"
+     }
+    }
+   ],
+   "explanation": "Terminated when system B has a termination date (or system A says TRM), otherwise Active.",
+   "confidence": 0.85,
+   "evidence": [
+    {
+     "segment_text": "Someone is Terminated if system B has a termination date (or system A says TRM), otherwise Active, and we keep the termination date.",
+     "quote": "Someone is Terminated if system B has a termination date (or system A says TRM), otherwise Active",
+     "section": "ADVISORS"
+    }
+   ],
+   "assumptions": [
+    "TRM in system A is treated the same as a termination date."
+   ]
+  },
+  {
+   "target_table": "TARGET_ADVISOR",
+   "target_field": "TERMINATED_ON",
+   "sources": [
+    {
+     "file": "advisors_system_b.csv",
+     "column": "TERM_DT"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "DATE_CONVERT",
+     "params": {
+      "input_formats": [
+       "YYYY-MM-DD"
+      ]
+     }
+    }
+   ],
+   "explanation": "The termination date is kept.",
+   "confidence": 0.85,
+   "evidence": [
+    {
+     "segment_text": "Someone is Terminated if system B has a termination date (or system A says TRM), otherwise Active, and we keep the termination date.",
+     "quote": "and we keep the termination date",
+     "section": "ADVISORS"
+    }
+   ],
+   "assumptions": []
+  }
+ ],
+ "ACCOUNTS": [
+  {
+   "target_table": "TARGET_ACCOUNT",
+   "target_field": "CLIENT_ID",
+   "sources": [
+    {
+     "file": "accounts.csv",
+     "column": "CLIENT_NO"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "REQUIRE_REFERENCE",
+     "params": {
+      "references": [
+       {
+        "file": "clients_individuals.csv",
+        "column": "CLIENT_NO"
+       },
+       {
+        "file": "clients_entities.csv",
+        "column": "CLIENT_NO"
+       }
+      ],
+      "on_fail": "REJECT_ROW"
+     }
+    }
+   ],
+   "explanation": "The client must exist in a client file, otherwise the account is not migrated and is reported.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "An account belongs to a client, and the client has to exist in one of the two client files - if it does not, do not migrate the account, report it.",
+     "quote": "the client has to exist in one of the two client files - if it does not, do not migrate the account, report it",
+     "section": "ACCOUNTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_ACCOUNT",
+   "target_field": "ACCOUNT_TYPE",
+   "sources": [
+    {
+     "file": "accounts.csv",
+     "column": "ACCT_TYPE_CD"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "VALUE_MAP",
+     "params": {
+      "map": {
+       "IND": "Individual",
+       "INDIV": "Individual",
+       "Individual": "Individual",
+       "JTWROS": "Joint",
+       "JOINT": "Joint",
+       "Joint Tenants": "Joint",
+       "ROLLOVER IRA": "IRA Rollover",
+       "IRA-R": "IRA Rollover",
+       "Rollover IRA": "IRA Rollover",
+       "ROTH": "Roth IRA",
+       "ROTH IRA": "Roth IRA",
+       "TRUST": "Trust",
+       "TR": "Trust"
+      },
+      "case_insensitive": true,
+      "strict": true
+     }
+    }
+   ],
+   "explanation": "Known spellings map to five account types; anything else is rejected and reported.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "Individual, IND and INDIV all mean Individual.",
+     "quote": "Individual, IND and INDIV all mean Individual",
+     "section": "ACCOUNTS"
+    },
+    {
+     "segment_text": "JTWROS, JOINT and Joint Tenants mean Joint.",
+     "quote": "JTWROS, JOINT and Joint Tenants mean Joint",
+     "section": "ACCOUNTS"
+    },
+    {
+     "segment_text": "ROLLOVER IRA, IRA-R and Rollover IRA mean IRA Rollover.",
+     "quote": "ROLLOVER IRA, IRA-R and Rollover IRA mean IRA Rollover",
+     "section": "ACCOUNTS"
+    },
+    {
+     "segment_text": "ROTH and ROTH IRA mean Roth IRA.",
+     "quote": "ROTH and ROTH IRA mean Roth IRA",
+     "section": "ACCOUNTS"
+    },
+    {
+     "segment_text": "TRUST and TR mean Trust.",
+     "quote": "TRUST and TR mean Trust",
+     "section": "ACCOUNTS"
+    },
+    {
+     "segment_text": "Anything else is rejected and reported, we will not guess.",
+     "quote": "Anything else is rejected and reported, we will not guess",
+     "section": "ACCOUNTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_ACCOUNT",
+   "target_field": "CUSTODIAN",
+   "sources": [
+    {
+     "file": "accounts.csv",
+     "column": "CUST_CD"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "CROSSWALK",
+     "params": {
+      "workbook": "crosswalks.xlsx",
+      "sheet": "Custodians",
+      "key_column": "CODE",
+      "value_column": "CUSTODIAN_NAME",
+      "strict": true
+     }
+    }
+   ],
+   "explanation": "Custodian code to name from the Custodians sheet.",
+   "confidence": 0.92,
+   "evidence": [
+    {
+     "segment_text": "The custodian is a code, C01 and so on; the Custodians sheet in the crosswalk workbook has the names.",
+     "quote": "the Custodians sheet in the crosswalk workbook has the names",
+     "section": "ACCOUNTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_ACCOUNT",
+   "target_field": "STATUS",
+   "sources": [
+    {
+     "file": "accounts.csv",
+     "column": "CLOSE_DT"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "CONDITIONAL",
+     "params": {
+      "when": {
+       "column": "CLOSE_DT",
+       "op": "BLANK"
+      },
+      "then": "Open",
+      "else": "Closed"
+     }
+    }
+   ],
+   "explanation": "Open unless there is a close date.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "An account is Open unless it has a close date, then it is Closed, and we keep the close date.",
+     "quote": "An account is Open unless it has a close date, then it is Closed",
+     "section": "ACCOUNTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_ACCOUNT",
+   "target_field": "OPENED_ON",
+   "sources": [
+    {
+     "file": "accounts.csv",
+     "column": "OPEN_DT"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "DATE_CONVERT",
+     "params": {
+      "input_formats": [
+       "DD-Mon-YYYY"
+      ]
+     }
+    }
+   ],
+   "explanation": "Dates like 10-Sep-2021 become year-month-day.",
+   "confidence": 0.9,
+   "evidence": [
+    {
+     "segment_text": "Their dates look like 10-Sep-2021.",
+     "quote": "Their dates look like 10-Sep-2021",
+     "section": "ACCOUNTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_ACCOUNT",
+   "target_field": "CLOSED_ON",
+   "sources": [
+    {
+     "file": "accounts.csv",
+     "column": "CLOSE_DT"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "DATE_CONVERT",
+     "params": {
+      "input_formats": [
+       "DD-Mon-YYYY"
+      ]
+     }
+    }
+   ],
+   "explanation": "The close date is kept.",
+   "confidence": 0.9,
+   "evidence": [
+    {
+     "segment_text": "An account is Open unless it has a close date, then it is Closed, and we keep the close date.",
+     "quote": "and we keep the close date",
+     "section": "ACCOUNTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_ACCOUNT",
+   "target_field": "ADVISOR_ID",
+   "sources": [
+    {
+     "file": "accounts.csv",
+     "column": "ADV_REF"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "ENTITY_LOOKUP",
+     "params": {
+      "entity": "TARGET_ADVISOR",
+      "match_columns": [
+       {
+        "file": "advisors_system_a.csv",
+        "column": "ADV_ID"
+       },
+       {
+        "file": "advisors_system_b.csv",
+        "column": "EMP_NO"
+       }
+      ],
+      "return_field": "ADVISOR_ID"
+     }
+    }
+   ],
+   "explanation": "The reference is either a system A ID or a system B employee number; both resolve to the merged advisor's ID.",
+   "confidence": 0.9,
+   "evidence": [
+    {
+     "segment_text": "The advisor on an account is written either as a system A ID (ADV106) or as a system B employee number (E7003).",
+     "quote": "written either as a system A ID (ADV106) or as a system B employee number (E7003)",
+     "section": "ACCOUNTS"
+    },
+    {
+     "segment_text": "If it is an employee number for someone who also has a system A ID, use the system A ID, so every account points at the same advisor ID we created above.",
+     "quote": "use the system A ID",
+     "section": "ACCOUNTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_ACCOUNT",
+   "target_field": "MODEL_ID",
+   "sources": [
+    {
+     "file": "accounts.csv",
+     "column": "MODEL_CD"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "DEFAULT_IF_BLANK",
+     "params": {
+      "default": "UNMANAGED"
+     }
+    }
+   ],
+   "explanation": "No model means UNMANAGED.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "If an account has no model, put UNMANAGED.",
+     "quote": "If an account has no model, put UNMANAGED",
+     "section": "ACCOUNTS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_ACCOUNT_OWNER",
+   "target_field": "ACCOUNT_ID",
+   "sources": [
+    {
+     "file": "account_owners.csv",
+     "column": "ACCT_NO"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "FILTER_BY_MIGRATED",
+     "params": {
+      "entity": "TARGET_ACCOUNT",
+      "field": "ACCOUNT_ID"
+     }
+    }
+   ],
+   "explanation": "Owners are carried only for migrated accounts.",
+   "confidence": 0.9,
+   "evidence": [
+    {
+     "segment_text": "Joint owners and other owners come from the account owners file - carry the role across as it is, but only for accounts we migrate.",
+     "quote": "but only for accounts we migrate",
+     "section": "ACCOUNTS"
+    }
+   ],
+   "assumptions": []
+  }
+ ],
+ "REP IDS": [
+  {
+   "target_table": "TARGET_ACCOUNT",
+   "target_field": "REP_ID",
+   "sources": [
+    {
+     "file": "accounts.csv",
+     "column": "ACCT_NO"
+    },
+    {
+     "file": "advisors_system_a.csv",
+     "column": "BRANCH_CD"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "VENDOR_ENRICH",
+     "params": {
+      "vendor": "Rep ID vendor",
+      "request_columns": [
+       {
+        "file": "accounts.csv",
+        "column": "ACCT_NO"
+       },
+       {
+        "file": "advisors_system_a.csv",
+        "column": "BRANCH_CD",
+        "via": "the advisor on the account"
+       }
+      ],
+      "return_file": "vendor_return.csv",
+      "return_column": "X_REF_CD",
+      "match_on": [
+       {
+        "request": {
+         "file": "accounts.csv",
+         "column": "ACCT_NO"
+        },
+        "return_column": "LOOKUP_ACCT"
+       },
+       {
+        "request": {
+         "file": "advisors_system_a.csv",
+         "column": "BRANCH_CD"
+        },
+        "return_column": "LOOKUP_BRANCH"
+       }
+      ],
+      "on_missing": "BLANK_AND_REPORT"
+     }
+    }
+   ],
+   "explanation": "Account number and the advisor's branch code go to the vendor; the returned X_REF_CD is the rep ID.",
+   "confidence": 0.9,
+   "evidence": [
+    {
+     "segment_text": "We take the account number from the accounts file and the branch code of that account's advisor, and send those two columns to the vendor.",
+     "quote": "We take the account number from the accounts file and the branch code of that account's advisor, and send those two columns to the vendor",
+     "section": "REP IDS"
+    },
+    {
+     "segment_text": "In that file there is a column called X_REF_CD, and that is what we use as the rep ID for the account.",
+     "quote": "there is a column called X_REF_CD, and that is what we use as the rep ID for the account",
+     "section": "REP IDS"
+    },
+    {
+     "segment_text": "Match the vendor's rows on both the account number and the branch code.",
+     "quote": "Match the vendor's rows on both the account number and the branch code",
+     "section": "REP IDS"
+    },
+    {
+     "segment_text": "If the vendor does not send anything back for an account, migrate the account anyway with a blank rep ID and tell us about it.",
+     "quote": "migrate the account anyway with a blank rep ID and tell us about it",
+     "section": "REP IDS"
+    }
+   ],
+   "assumptions": [
+    "The advisor's branch code is the one on the merged advisor record."
+   ]
+  }
+ ],
+ "MODELS": [
+  {
+   "target_table": "TARGET_MODEL",
+   "target_field": "RISK_LEVEL",
+   "sources": [
+    {
+     "file": "models.csv",
+     "column": "RISK_LVL"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "VALUE_MAP",
+     "params": {
+      "map": {
+       "1": "Conservative",
+       "2": "Moderately Conservative",
+       "3": "Moderate",
+       "4": "Growth",
+       "5": "Aggressive"
+      },
+      "strict": true
+     }
+    }
+   ],
+   "explanation": "Risk number to name.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "The risk level is a number from 1 to 5: 1 is Conservative, 2 is Moderately Conservative, 3 is Moderate, 4 is Growth and 5 is Aggressive.",
+     "quote": "1 is Conservative, 2 is Moderately Conservative, 3 is Moderate, 4 is Growth and 5 is Aggressive",
+     "section": "MODELS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_MODEL_HOLDING",
+   "target_field": "WEIGHT_PERCENT",
+   "sources": [
+    {
+     "file": "model_weights.csv",
+     "column": "ALLOC_PCT"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "SUM_CHECK",
+     "params": {
+      "group_by": {
+       "file": "model_weights.csv",
+       "column": "MODEL_CD"
+      },
+      "value": {
+       "file": "model_weights.csv",
+       "column": "ALLOC_PCT"
+      },
+      "expected": 100,
+      "on_fail": "HOLD_GROUP"
+     }
+    }
+   ],
+   "explanation": "A model's weights must add up to 100, otherwise all its holdings are held back and reported.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "A model's weights must add up to exactly 100.",
+     "quote": "A model's weights must add up to exactly 100",
+     "section": "MODELS"
+    },
+    {
+     "segment_text": "If they do not, hold the whole model's holdings back and report it - do not load part of it.",
+     "quote": "hold the whole model's holdings back and report it",
+     "section": "MODELS"
+    }
+   ],
+   "assumptions": []
+  }
+ ],
+ "TRANSACTIONS": [
+  {
+   "target_table": "TARGET_TRANSACTION",
+   "target_field": "*",
+   "sources": [
+    {
+     "file": "transactions_2024.csv",
+     "column": "TXN_ID"
+    },
+    {
+     "file": "transactions_2025.xlsx",
+     "column": "Ref"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "UNION_FILES",
+     "params": {
+      "files": [
+       "transactions_2024.csv",
+       "transactions_2025.xlsx"
+      ],
+      "note": "Column names differ between the two files."
+     }
+    }
+   ],
+   "explanation": "2024 CSV and 2025 workbook form one transaction list.",
+   "confidence": 0.93,
+   "evidence": [
+    {
+     "segment_text": "2024 is a CSV and 2025 is an Excel workbook, and the columns have different names (the 2025 sheet calls the account \"Account\" and the amount \"Net Amount\").",
+     "quote": "2024 is a CSV and 2025 is an Excel workbook",
+     "section": "TRANSACTIONS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_TRANSACTION",
+   "target_field": "TRANSACTION_ID",
+   "sources": [
+    {
+     "file": "transactions_2024.csv",
+     "column": "TXN_ID"
+    },
+    {
+     "file": "transactions_2025.xlsx",
+     "column": "Ref"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "COPY",
+     "params": {}
+    }
+   ],
+   "explanation": "Their reference is the ID.",
+   "confidence": 0.93,
+   "evidence": [
+    {
+     "segment_text": "Keep their transaction reference as the ID.",
+     "quote": "Keep their transaction reference as the ID",
+     "section": "TRANSACTIONS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_TRANSACTION",
+   "target_field": "TRANSACTION_TYPE",
+   "sources": [
+    {
+     "file": "transactions_2024.csv",
+     "column": "TXN_TYPE_CD"
+    },
+    {
+     "file": "transactions_2025.xlsx",
+     "column": "Type"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "VALUE_MAP",
+     "params": {
+      "map": {
+       "BUY": "Buy",
+       "SEL": "Sell",
+       "DIV": "Dividend",
+       "FEE": "Fee",
+       "Buy": "Buy",
+       "Sell": "Sell",
+       "Dividend": "Dividend",
+       "Fee": "Fee"
+      },
+      "case_insensitive": true
+     }
+    }
+   ],
+   "explanation": "Type codes to Buy, Sell, Dividend, Fee.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "The 2024 type codes are BUY, SEL, DIV and FEE; 2025 spells them Buy, Sell, Dividend and Fee.",
+     "quote": "The 2024 type codes are BUY, SEL, DIV and FEE; 2025 spells them Buy, Sell, Dividend and Fee",
+     "section": "TRANSACTIONS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_TRANSACTION",
+   "target_field": "AMOUNT",
+   "sources": [
+    {
+     "file": "transactions_2024.csv",
+     "column": "AMT"
+    },
+    {
+     "file": "transactions_2025.xlsx",
+     "column": "Net Amount"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "NUMBER_CLEAN",
+     "params": {
+      "strip_chars": "$,",
+      "decimals": 2,
+      "parentheses_negative": true
+     }
+    }
+   ],
+   "explanation": "Remove $ and commas; brackets mean negative.",
+   "confidence": 0.95,
+   "evidence": [
+    {
+     "segment_text": "In the CSV, amounts look like $1,234.50, and an amount in brackets such as (2,670.08) is negative.",
+     "quote": "amounts look like $1,234.50, and an amount in brackets such as (2,670.08) is negative",
+     "section": "TRANSACTIONS"
+    }
+   ],
+   "assumptions": []
+  },
+  {
+   "target_table": "TARGET_TRANSACTION",
+   "target_field": "ACCOUNT_ID",
+   "sources": [
+    {
+     "file": "transactions_2024.csv",
+     "column": "ACCT_NO"
+    },
+    {
+     "file": "transactions_2025.xlsx",
+     "column": "Account"
+    }
+   ],
+   "steps": [
+    {
+     "kind": "FILTER_BY_MIGRATED",
+     "params": {
+      "entity": "TARGET_ACCOUNT",
+      "field": "ACCOUNT_ID"
+     }
+    }
+   ],
+   "explanation": "Transactions of accounts that were not migrated are held back and counted.",
+   "confidence": 0.93,
+   "evidence": [
+    {
+     "segment_text": "Do not load transactions for accounts we did not migrate - hold them with the account and count them.",
+     "quote": "Do not load transactions for accounts we did not migrate",
+     "section": "TRANSACTIONS"
+    }
+   ],
+   "assumptions": []
+  }
+ ]
+}
