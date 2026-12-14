@@ -374,9 +374,9 @@ def model_completer(conn, http: Optional[Callable[..., Any]] = None) -> Callable
 
 _DDL = [
     """CREATE TABLE IF NOT EXISTS rule_proposal_runs (
-        run_id INTEGER PRIMARY KEY AUTOINCREMENT, migration_id TEXT NOT NULL, document_name TEXT NOT NULL, document_sha1 TEXT NOT NULL,
+        run_id INTEGER NOT NULL, migration_id TEXT NOT NULL, document_name TEXT NOT NULL, document_sha1 TEXT NOT NULL,
         mode TEXT NOT NULL, rule_count INTEGER NOT NULL, rejected_count INTEGER NOT NULL, coverage_percent REAL NOT NULL,
-        created_by TEXT NOT NULL, created_utc TEXT NOT NULL, result_json TEXT NOT NULL)""",
+        created_by TEXT NOT NULL, created_utc TEXT NOT NULL, result_json TEXT NOT NULL, PRIMARY KEY (migration_id, run_id))""",
     """CREATE TABLE IF NOT EXISTS rule_proposals (
         migration_id TEXT NOT NULL, rule_id TEXT NOT NULL, run_id INTEGER NOT NULL, target_table TEXT NOT NULL, target_field TEXT NOT NULL,
         rule_json TEXT NOT NULL, state TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'PROPOSED', decided_by TEXT, decided_utc TEXT, decision_note TEXT,
@@ -398,12 +398,12 @@ def save_run(conn, migration_id: str, document_name: str, document_text: str, re
     """Store a run and its proposals. A rule already approved or rejected by a person keeps its decision; everything else is replaced by this run's version."""
     ensure_tables(conn)
     slim = {k: result[k] for k in ("mode", "rejected", "uncovered", "errors", "coverage")}
-    cur = conn.execute(
-        "INSERT INTO rule_proposal_runs (migration_id, document_name, document_sha1, mode, rule_count, rejected_count, coverage_percent, created_by, created_utc, result_json) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (migration_id, document_name, hashlib.sha1(document_text.encode()).hexdigest(), result["mode"], len(result["rules"]), len(result["rejected"]),
+    run_id = int(conn.execute("SELECT COALESCE(MAX(run_id), 0) + 1 AS n FROM rule_proposal_runs WHERE migration_id = ?", (migration_id,)).fetchone()["n"])
+    conn.execute(
+        "INSERT INTO rule_proposal_runs (run_id, migration_id, document_name, document_sha1, mode, rule_count, rejected_count, coverage_percent, created_by, created_utc, result_json) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (run_id, migration_id, document_name, hashlib.sha1(document_text.encode()).hexdigest(), result["mode"], len(result["rules"]), len(result["rejected"]),
          result["coverage"]["percent"], actor, _now(), json.dumps(slim)))
-    run_id = cur.lastrowid
     for r in result["rules"]:
         decided = conn.execute("SELECT status FROM rule_proposals WHERE migration_id = ? AND rule_id = ?", (migration_id, r["rule_id"])).fetchone()
         if decided and decided["status"] != "PROPOSED":

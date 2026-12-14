@@ -28,6 +28,7 @@ from agents.discovery.schema_mapper_agent import SchemaMapperAgent
 from control_plane import file_store
 from control_plane.services import sql_package, gap_recommender, user_registry, adf_simulator, artifact_store, execution_simulator, package_contract, cross_file, adf_package, azure_simulated, activity_feed, canonical_overlay, migration_validation, validation_scenarios, rule_inference, rule_suggestions, drift_detection, signoff_evidence, target_connector, target_inference, target_mapping, transformation_rules, migration_registry, confluence_source, azure_connection, blob_source, git_connection, ai_connection, data_flow, adf_environment, validation_signoff, platform_knowledge
 from control_plane.services import sql_target, adf_linked_services
+from control_plane.services import dm_workspace, rule_proposals
 from control_plane.services import canonical_derivations, run_monitor, target_validation
 from control_plane.services import dm_pipelines, live_target, deployment_check, adf_runs, git_pull_requests, promotion_gate, live_validation
 from control_plane.services import canonical_model, code_mappings, target_adapter, entity_resolution
@@ -1093,6 +1094,149 @@ async def remove_ai_connection(request: Request):
         conn.close()
     _target_setup_audit("AI_CONNECTION_REMOVED", user, {})
     return _ai_back("notice", "AI model settings removed. The platform keeps working without a model.")
+
+
+# --- GUIDED MIGRATION: files -> what the platform understood -> approve -> run -> results ---
+
+def _mig_back(key: str = "", msg: str = ""):
+    return RedirectResponse(url="/migration" + ("?" + urlencode({key: msg}) if key else ""), status_code=status.HTTP_303_SEE_OTHER)
+
+
+def _mig_ws() -> str:
+    return str(state_store.questionnaire_data.get("migration_id", "MIG-UNCONFIGURED"))
+
+
+@app.get("/migration", response_class=HTMLResponse)
+async def migration_page(request: Request, notice: str = "", error: str = ""):
+    """One page for the whole migration: add the files, see what was understood and where each rule came from, approve, run, check results."""
+    user = get_current_user(request)
+    ws = _mig_ws()
+    conn = get_db_connection()
+    try:
+        dm_workspace.ensure_tables(conn)
+        files = dm_workspace.file_rows(conn, ws)
+        analysis = dm_workspace.latest_analysis(conn, ws)
+        board = dm_workspace.review_board(conn, ws) if analysis else None
+        run = dm_workspace.latest_run(conn, ws)
+        results = dm_workspace.results_view(conn, ws, run) if run else None
+        mode = dm_workspace.engine_mode(conn, ws)
+        has_vendor = any(f["role"] == "vendor" for f in files)
+        demo = dm_workspace.is_demo(conn, ws)
+        conn.commit()
+    finally:
+        conn.close()
+    roles = {"rules": [f for f in files if f["role"] == "rules"], "source": [f for f in files if f["role"] == "source"], "reference": [f for f in files if f["role"] == "reference"],
+             "schema": [f for f in files if f["role"] == "schema"], "vendor": [f for f in files if f["role"] == "vendor"]}
+    ready = bool(roles["source"] and roles["rules"] and roles["schema"])
+    return render_template_with_context(request, "migration.html", {
+        "page_title": "Migration", "user_name": user["name"], "user_role": user["role"], "files": files, "roles": roles, "ready": ready, "analysis": analysis, "board": board,
+        "run": run, "results": results, "mode": mode, "has_vendor": has_vendor, "is_demo": demo, "notice": notice, "error": error,
+        "can_edit": user["role"] in DISCOVERY_ROLES, "can_approve": user["role"] in APPROVAL_ROLES})
+
+
+async def _mig_action(request: Request, event: str, work, success: str):
+    user = get_current_user(request)
+    conn = get_db_connection()
+    try:
+        try:
+            detail = work(conn, _mig_ws(), user["name"])
+        except (ValueError, KeyError) as exc:
+            conn.rollback()
+            return _mig_back("error", str(exc).strip("'\""))
+        conn.commit()
+    finally:
+        conn.close()
+    _target_setup_audit(event, user, detail if isinstance(detail, dict) else {})
+    return _mig_back("notice", success)
+
+
+@app.post("/api/migration/files")
+async def migration_add_files(request: Request, files: List[UploadFile] = File(...), role: str = Form("")):
+    user = get_current_user(request)
+    conn = get_db_connection()
+    added: List[str] = []
+    try:
+        try:
+            for f in files:
+                if not f.filename:
+                    continue
+                dm_workspace.add_file(conn, _mig_ws(), f.filename, await f.read(), user["name"], role)
+                added.append(f.filename)
+        except ValueError as exc:
+            conn.rollback()
+            return _mig_back("error", str(exc))
+        conn.commit()
+    finally:
+        conn.close()
+    if not added:
+        return _mig_back("error", "Choose at least one file.")
+    _target_setup_audit("MIGRATION_FILES_ADDED", user, {"files": added})
+    return _mig_back("notice", f"Added {len(added)} file(s).")
+
+
+@app.post("/api/migration/files/remove")
+async def migration_remove_file(request: Request, name: str = Form(...)):
+    return await _mig_action(request, "MIGRATION_FILE_REMOVED", lambda c, ws, who: (dm_workspace.remove_file(c, ws, name), {"file": name})[1], f"Removed {name}.")
+
+
+@app.post("/api/migration/demo")
+async def migration_load_demo(request: Request, with_vendor: str = Form("")):
+    return await _mig_action(request, "MIGRATION_DEMO_LOADED", lambda c, ws, who: {"files": dm_workspace.load_demo(c, ws, who, with_vendor == "1")},
+                             "Demo files loaded. Next, let the platform read the notes.")
+
+
+@app.post("/api/migration/vendor-demo")
+async def migration_add_vendor_demo(request: Request):
+    return await _mig_action(request, "MIGRATION_VENDOR_FILE_ADDED", lambda c, ws, who: (dm_workspace.add_vendor_demo(c, ws, who), {})[1],
+                             "The vendor's returned file is in. Run again to fill the rep IDs.")
+
+
+@app.post("/api/migration/analyze")
+async def migration_analyze(request: Request):
+    return await _mig_action(request, "MIGRATION_ANALYZED", lambda c, ws, who: dm_workspace.analyze(c, ws, who) and {}, "Read the notes and the files. Review what was understood below.")
+
+
+@app.post("/api/migration/rules/approve-all")
+async def migration_approve_all(request: Request):
+    def work(c, ws, who):
+        n = rule_proposals.approve_all_verified(c, ws, who)
+        return {"approved": n}
+    return await _mig_action(request, "MIGRATION_RULES_BULK_APPROVED", work, "Approved every rule that passed all checks. Anything marked for review is still waiting.")
+
+
+@app.post("/api/migration/rules/{rule_id}/decision")
+async def migration_decide(request: Request, rule_id: str, decision: str = Form(...), note: str = Form("")):
+    return await _mig_action(request, "MIGRATION_RULE_DECIDED", lambda c, ws, who: {k: v for k, v in rule_proposals.decide(c, ws, rule_id, decision, who, note).items() if k in ("rule_id", "status")},
+                             "Decision saved.")
+
+
+@app.post("/api/migration/run")
+async def migration_run(request: Request):
+    return await _mig_action(request, "MIGRATION_RUN", lambda c, ws, who: dm_workspace.run_migration(c, ws, who), "Run finished. Results are below.")
+
+
+@app.get("/migration/download/{what}")
+async def migration_download(request: Request, what: str):
+    get_current_user(request)
+    conn = get_db_connection()
+    try:
+        run = dm_workspace.latest_run(conn, _mig_ws())
+    finally:
+        conn.close()
+    if not run:
+        raise HTTPException(status_code=404, detail="No run yet.")
+    try:
+        if what == "exceptions.csv":
+            data = dm_workspace.exceptions_csv(run)
+        elif what == "vendor-request.csv":
+            data = dm_workspace.vendor_request_csv(run)
+        elif what.endswith(".csv"):
+            data = dm_workspace.table_csv(run, what[:-4])
+        else:
+            raise KeyError(what)
+    except (KeyError, IndexError):
+        raise HTTPException(status_code=404, detail="Nothing to download under that name.")
+    return Response(data, media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{re.sub(r"[^A-Za-z0-9_.-]", "_", what)}"'})
 
 
 def _publish_back(key: str, msg: str):

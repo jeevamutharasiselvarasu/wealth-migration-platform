@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% block content %}
+{% macro dis() %}{% if not can_edit %}disabled{% endif %}{% endmacro %}
+{% macro srcs(r) %}{% for s in r.sources %}<span class="font-mono">{{ s.column }}</span> <small>in {{ s.file }}</small>{% if not loop.last %}, {% endif %}{% endfor %}{% endmacro %}
+<div class="page" style="padding-block:0">
+  {% if notice %}<div class="ins" role="status">{{ notice }}</div>{% endif %}
+  {% if error %}<div class="exc" style="background:var(--bad-bg);color:var(--bad);border-left-color:var(--bad)" role="alert">{{ error }}</div>{% endif %}
+  <div class="ph">
+    <div>
+      <div class="ey dm">Data migration</div>
+      <h1>Guided migration</h1>
+      <p>Add the files, let the platform read the business notes, confirm what it understood, run, and check the results. Every rule shows the sentence it came from.</p>
+    </div>
+  </div>
+
+  <section class="kpis" aria-label="Progress" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+    <div class="kpi"><small>1 · Files</small><b>{{ files|length }}</b><span>{{ 'ready to read' if ready else 'notes, data and schema needed' }}</span></div>
+    <div class="kpi"><small>2 · Understood</small><b>{{ analysis.rule_count if analysis else 0 }}</b><span>{{ (analysis.coverage.percent ~ '% of the notes cited') if analysis else 'not read yet' }}</span></div>
+    <div class="kpi"><small>3 · Approved</small><b>{{ board.summary.approved if board else 0 }}{% if board %} / {{ board.summary.total }}{% endif %}</b><span>{{ (board.summary.review_open ~ ' need a look') if board else 'nothing to approve yet' }}</span></div>
+    <div class="kpi"><small>4 · Last run</small><b>{{ ('#' ~ run.run_id) if run else 'None' }}</b><span>{{ ((results.exceptions|length) ~ ' problems found') if run else 'not run yet' }}</span></div>
+  </section>
+  {% if not can_edit %}<p class="fh">Read-only for {{ user_role }}.</p>{% endif %}
+
+  {# 1 ─ files #}
+  <section class="card" id="files" data-testid="migration-files">
+    <h3>1 · Files</h3>
+    <p class="fh">Business notes (txt, md, docx, pdf), the data files (csv, xlsx), any lookup workbook, and the target schema (json). Only column names and the notes are read by a language model, never the records.</p>
+    {% if not files %}
+    <div class="ins">Nothing added yet. Load the bundled demo to see the whole flow in a minute, or add your own files.</div>
+    <form action="/api/migration/demo" method="POST" style="margin:8px 0"><fieldset {{ dis() }} style="border:0;padding:0;margin:0">
+      <button class="btn p" type="submit" data-testid="load-demo">Load the demo (6 entities, 12 files, notes, vendor flow)</button>
+    </fieldset></form>
+    {% else %}
+    <div class="tw"><table>
+      <thead><tr><th>File</th><th>Role</th><th>Rows</th><th>Columns</th><th></th></tr></thead>
+      <tbody>
+      {% for f in files %}<tr>
+        <td class="font-mono">{{ f.name }}</td><td>{{ {'source':'Data','rules':'Business notes','reference':'Lookup workbook','schema':'Target schema','vendor':'Vendor return'}[f.role] }}</td>
+        <td>{{ f.rows if f.rows is not none else '' }}</td><td><small>{{ f.columns|join(', ') }}</small></td>
+        <td><form action="/api/migration/files/remove" method="POST"><input type="hidden" name="name" value="{{ f.name }}"><button class="btn g sm" type="submit" {{ dis() }}>Remove</button></form></td>
+      </tr>{% endfor %}
+      </tbody></table></div>
+    {% endif %}
+    <form action="/api/migration/files" method="POST" enctype="multipart/form-data" style="margin-top:10px"><fieldset {{ dis() }} style="border:0;padding:0;margin:0">
+      <label for="mig-files"><small>Add files</small></label>
+      <input id="mig-files" class="input" type="file" name="files" multiple required>
+      <button class="btn g sm" type="submit" style="margin-top:6px">Add</button>
+    </fieldset></form>
+  </section>
+
+  {# 2 ─ understand #}
+  <section class="card" id="understand" data-testid="migration-understand">
+    <h3>2 · Read the notes</h3>
+    <p class="fh">Reader in use: <strong>{{ mode.label }}</strong>. {% if mode.mode != 'model' %}A Platform Admin can connect a language model under AI model for notes of your own.{% endif %}</p>
+    <form action="/api/migration/analyze" method="POST"><fieldset {{ dis() }} style="border:0;padding:0;margin:0">
+      <button class="btn p" type="submit" {% if not ready %}disabled{% endif %} data-testid="analyze">{{ 'Read again' if analysis else 'Read the notes and propose rules' }}</button>
+      {% if not ready %}<span class="fh"> Add at least one data file, the notes and the target schema first.</span>{% endif %}
+    </fieldset></form>
+    {% if analysis %}
+    <p class="fh" style="margin-top:8px">{{ analysis.rule_count }} proposals from <span class="font-mono">{{ analysis.document }}</span> ({{ analysis.coverage.cited }} of {{ analysis.coverage.sentences }} sentences cited), {{ analysis.rejected|length }} dropped for failing a check.</p>
+    {% if analysis.uncovered %}
+    <details><summary>{{ analysis.uncovered|length }} sentence(s) in the notes produced no rule</summary>
+      <ul>{% for u in analysis.uncovered %}<li><small>line {{ u.line }}</small> {{ u.text }}</li>{% endfor %}</ul>
+    </details>{% endif %}
+    {% if analysis.rejected %}
+    <details><summary>{{ analysis.rejected|length }} proposal(s) dropped</summary>
+      <ul>{% for r in analysis.rejected %}<li>{{ r.section }}: {{ r.reason }}</li>{% endfor %}</ul>
+    </details>{% endif %}
+    {% endif %}
+  </section>
+
+  {# 3 ─ review #}
+  {% if board %}
+  <section class="card" id="review" data-testid="migration-review">
+    <h3>3 · Confirm what was understood</h3>
+    <p class="fh">Rules that passed every check can be approved together. Rules marked <em>needs a look</em> need a note saying why they are acceptable. Only approved rules run.</p>
+    <form action="/api/migration/rules/approve-all" method="POST" style="margin-bottom:8px"><fieldset {% if not can_approve %}disabled{% endif %} style="border:0;padding:0;margin:0">
+      <button class="btn ok" type="submit" {% if not board.summary.verified_open %}disabled{% endif %} data-testid="approve-all">Approve all {{ board.summary.verified_open }} that passed every check</button>
+    </fieldset></form>
+    {% for t in board.tables %}
+    <details {% if t.open and loop.index == 1 or t.missing %}open{% endif %} style="margin:8px 0;border:1px solid var(--line);border-radius:10px;padding:8px 12px" data-testid="table-{{ t.name }}">
+      <summary><strong class="font-mono">{{ t.name }}</strong>
+        <span class="chip {{ 'ok' if not t.missing else 'ex' }}">{{ t.covered }} of {{ t.fields|length }} fields covered</span>
+        <span class="chip">{{ t.approved }} approved</span>{% if t.open %}<span class="chip ex">{{ t.open }} waiting</span>{% endif %}</summary>
+      {% if t.missing %}<div class="exc" style="margin:6px 0">No rule yet for: <span class="font-mono">{{ t.missing|join(', ') }}</span>. Add it to the notes and read again.</div>{% endif %}
+      <div class="tw"><table>
+        <thead><tr><th>Field</th><th>Comes from</th><th>What happens</th><th>Where the notes say so</th><th>Confidence</th><th>Decision</th></tr></thead>
+        <tbody>
+        {% for r in t.rules %}<tr>
+          <td class="font-mono">{{ r.target_field }}</td>
+          <td>{{ srcs(r) }}</td>
+          <td>{{ r.explanation }}{% if r.assumptions %}<br><small>Assumes: {{ r.assumptions|join('; ') }}</small>{% endif %}</td>
+          <td>{% for e in r.evidence %}<div><small>line {{ e.line }}</small> “{{ e.quote }}”</div>{% else %}<small>Matched by column name; no sentence covers it.</small>{% endfor %}</td>
+          <td><span class="chip {{ 'ok' if r.state == 'VERIFIED' else 'ex' }}">{{ ('%d%%' % (r.confidence * 100)) }} {{ 'checked' if r.state == 'VERIFIED' else 'needs a look' }}</span></td>
+          <td>
+            {% if r.status == 'APPROVED' %}<span class="chip ok">Approved</span> <small>{{ r.decided_by }}</small>
+            {% elif r.status == 'REJECTED' %}<span class="chip ex">Rejected</span> <small>{{ r.decision_note }}</small>
+            {% else %}
+            <form action="/api/migration/rules/{{ r.rule_id }}/decision" method="POST"><fieldset {% if not can_approve %}disabled{% endif %} style="border:0;padding:0;margin:0">
+              <input class="input" name="note" placeholder="{{ 'Why is this acceptable?' if r.state != 'VERIFIED' else 'Note (needed to reject)' }}" aria-label="Note for {{ r.target_field }}">
+              <button class="btn ok sm" name="decision" value="APPROVED" type="submit">Approve</button>
+              <button class="btn g sm" name="decision" value="REJECTED" type="submit">Reject</button>
+            </fieldset></form>
+            {% endif %}
+          </td>
+        </tr>{% endfor %}
+        </tbody></table></div>
+    </details>
+    {% endfor %}
+  </section>
+
+  {# 4 ─ run #}
+  <section class="card" id="run" data-testid="migration-run">
+    <h3>4 · Run</h3>
+    <p class="fh">Runs the approved rules on the files. Nothing is guessed: rows that break a rule are set aside with the file and row they came from.</p>
+    <form action="/api/migration/run" method="POST" style="display:inline"><fieldset {% if not can_edit %}disabled{% endif %} style="border:0;padding:0;margin:0;display:inline">
+      <button class="btn p" type="submit" {% if not board.summary.approved %}disabled{% endif %} data-testid="run">Run with {{ board.summary.approved }} approved rule(s)</button>
+    </fieldset></form>
+    {% if run %}
+    {% if run.waiting_on_vendor %}
+    <div class="exc" style="margin-top:10px" data-testid="vendor-step"><strong>Waiting on the vendor.</strong>
+      {% for w in run.waiting_on_vendor %}Send <a href="/migration/download/vendor-request.csv">the request file</a> to {{ w.vendor }}; their reply (<span class="font-mono">{{ w.return_file }}</span>, column <span class="font-mono">{{ w.return_column }}</span>) fills in the rep ID.{% endfor %}
+      {% if is_demo and not has_vendor %}
+      <form action="/api/migration/vendor-demo" method="POST" style="margin-top:6px"><fieldset {{ dis() }} style="border:0;padding:0;margin:0"><button class="btn g sm" type="submit">Pretend the vendor replied (demo file)</button></fieldset></form>
+      {% else %}<div class="fh">Add the returned file under Files, then run again.</div>{% endif %}
+    </div>
+    {% endif %}
+    {% endif %}
+  </section>
+  {% endif %}
+
+  {# 5 ─ results #}
+  {% if run and results %}
+  <section class="card" id="results" data-testid="migration-results">
+    <h3>5 · Results of run #{{ run.run_id }}</h3>
+    <div class="tw"><table>
+      <thead><tr><th>Target table</th><th>Rows produced</th><th>Set aside</th>{% if results.check %}<th>Against the answer key</th>{% endif %}<th></th></tr></thead>
+      <tbody>
+      {% for t in results.tables %}<tr>
+        <td class="font-mono">{{ t.name }}</td><td>{{ t.rows }}</td>
+        <td>{% for k, n in t.problems.items() %}<span class="chip ex">{{ n }} {{ k|lower|replace('_', ' ') }}</span> {% else %}<span class="chip ok">none</span>{% endfor %}</td>
+        {% if results.check %}{% set c = (results.check|selectattr('table', 'equalto', t.name)|list|first) %}<td>{% if c %}<span class="chip {{ 'ok' if c.match else 'ex' }}">{{ 'identical' if c.match else (c.different ~ ' differ') }}</span>{% endif %}</td>{% endif %}
+        <td><a class="btn g sm" href="/migration/download/{{ t.name }}.csv">Download</a></td>
+      </tr>{% endfor %}
+      </tbody></table></div>
+    {% if results.exceptions %}
+    <h4 style="margin-top:14px">Set aside and why <a class="btn g sm" href="/migration/download/exceptions.csv">Download all</a></h4>
+    <div class="tw"><table>
+      <thead><tr><th>What</th><th>Table</th><th>Key</th><th>Why</th><th>Source</th></tr></thead>
+      <tbody>{% for e in results.exceptions %}<tr><td><span class="chip ex">{{ e.kind|lower|replace('_', ' ') }}</span></td><td class="font-mono">{{ e.table }}</td><td class="font-mono">{{ e.key }}</td><td>{{ e.reason }}</td><td><small>{{ e.file }}{% if e.row %} row {{ e.row }}{% endif %}</small></td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}
