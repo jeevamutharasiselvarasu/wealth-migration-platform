@@ -128,8 +128,8 @@ def build(shot, out):
     # header band
     box(s, 0, 0, 13.333, 1.55, fill=ACCENT, name="Header band")
     text(s, M, 0.2, 9, 0.28, [[("DATA MIGRATION WORKBENCH", 12, True, LIGHT)]], name="Product name")
-    text(s, M, 0.48, 12.4, 0.55, [[("Migration logic written once, in a document. Inferred, cited, approved, run.", 28, True, WHITE)]], name="Headline")
-    text(s, M, 1.06, 12.4, 0.4, [[("Purpose: move an acquired firm's advisory book into your systems, with every rule traceable to the sentence it came from and every problem explained.", 14, False, WHITE)]], name="Purpose line")
+    text(s, M, 0.48, 12.4, 0.55, [[("Migration rules read from documents, approved by people, run with proof.", 26, True, WHITE)]], name="Headline")
+    text(s, M, 1.06, 12.4, 0.4, [[("Moves an acquired firm's advisory book into your systems. Every rule cites its source sentence; every problem has a reason.", 14, False, WHITE)]], name="Purpose line")
 
     # five-step flow
     steps = [("1  Add files", "Data, notes, schema"), ("2  Read the notes", "Rules proposed and cited"), ("3  Confirm", "A person approves"),
