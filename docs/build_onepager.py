@@ -127,9 +127,9 @@ def build(shot, out):
 
     # header band
     box(s, 0, 0, 13.333, 1.55, fill=ACCENT, name="Header band")
-    text(s, M, 0.2, 9, 0.28, [[("DATA MIGRATION WORKBENCH", 12, True, LIGHT)]], name="Product name")
-    text(s, M, 0.48, 12.4, 0.55, [[("Migration rules read from documents, approved by people, run with proof.", 26, True, WHITE)]], name="Headline")
-    text(s, M, 1.06, 12.4, 0.4, [[("Moves an acquired firm's advisory book into your systems. Every rule cites its source sentence; every problem has a reason.", 14, False, WHITE)]], name="Purpose line")
+    text(s, M, 0.12, 12.4, 0.72, [[("Data Migration", 40, True, WHITE), ("  Workbench", 22, False, LIGHT)]], name="Product name")
+    text(s, M, 0.88, 12.4, 0.3, [[("Rules read from documents, approved by people, run with proof.", 16, True, WHITE)]], name="Headline")
+    text(s, M, 1.2, 12.4, 0.28, [[("Moves an acquired advisory book into your systems. Every rule cites its source; every problem has a reason.", 12, False, LIGHT)]], name="Purpose line")
 
     # five-step flow
     steps = [("1  Add files", "Data, notes, schema"), ("2  Read the notes", "Rules proposed and cited"), ("3  Confirm", "A person approves"),
@@ -139,7 +139,7 @@ def build(shot, out):
         x = M + i * (sw - 0.12)
         chevron(s, x, sy, sw, sh, ACCENT if i % 2 == 0 else RGBColor(0x2B, 0x8A, 0x8A), first=(i == 0))
         text(s, x + (0.25 if i == 0 else 0.5), sy + 0.12, sw - 0.85, sh - 0.2,
-             [{"runs": [(h, 15, True, WHITE)], "after": 1}, {"runs": [(b, 12, False, WHITE)]}], anchor=MSO_ANCHOR.MIDDLE, name=h)
+             [{"runs": [(h, 13, True, WHITE)], "after": 1}, {"runs": [(b, 11, False, WHITE)]}], anchor=MSO_ANCHOR.MIDDLE, name=h)
 
     # middle row
     ym, hm = 3.0, 3.35
@@ -148,7 +148,7 @@ def build(shot, out):
 
     # how it is built: three layers
     bx = M + 4.5
-    text(s, bx, ym - 0.03, 4.1, 0.3, [[("How it is built", 15, True, ACCENT)]], name="Built head")
+    text(s, bx, ym - 0.03, 4.1, 0.3, [[("How it is built", 13, True, ACCENT)]], name="Built head")
     layers = [("Model proposes", "Drafts rules from column names and sentences only. Checked for step type, columns and quoted text."),
               ("People decide", "One click for what passed every check; a written reason for weak guesses and rejections."),
               ("Engine executes", "Deterministic code, 24 step types. No model, no generated code. Bad rows set aside with a reason.")]
@@ -156,12 +156,12 @@ def build(shot, out):
         y = ym + 0.35 + i * 0.95
         box(s, bx, y, 0.12, 0.87, fill=ACCENT)
         box(s, bx + 0.12, y, 3.98, 0.87, fill=SOFT, line=LINE)
-        text(s, bx + 0.25, y + 0.03, 3.78, 0.84, [{"runs": [(h, 13, True, INK)], "after": 1}, {"runs": [(b, 11, False, INK)]}], name=h)
+        text(s, bx + 0.25, y + 0.03, 3.78, 0.84, [{"runs": [(h, 12, True, INK)], "after": 1}, {"runs": [(b, 11, False, INK)]}], name=h)
     text(s, bx, ym + 3.25, 4.1, 0.3, [[("FastAPI, PostgreSQL or SQLite, Docker. No cloud account needed.", 11, False, GREY)]], name="Stack")
 
     # acquisition use
     ax = M + 8.85
-    text(s, ax, ym - 0.03, 3.9, 0.3, [[("Using it on an acquisition", 15, True, ACCENT)]], name="Use head")
+    text(s, ax, ym - 0.03, 3.9, 0.3, [[("Using it on an acquisition", 13, True, ACCENT)]], name="Use head")
     phases = [("Before signing", "Read sample files and rules; fields with no rule are your diligence gap list."),
               ("Build and rehearse", "Edit plain English, approve, re-run on each refreshed extract."),
               ("Prove it", "Compliance gets the rules, quotes, approvals and problem lists."),
@@ -170,7 +170,7 @@ def build(shot, out):
         y = ym + 0.35 + i * 0.7
         c = box(s, ax, y + 0.05, 0.42, 0.42, fill=ACCENT, shape=MSO_SHAPE.OVAL)
         text(s, ax, y + 0.09, 0.42, 0.35, [{"runs": [(str(i + 1), 14, True, WHITE)], "align": PP_ALIGN.CENTER}])
-        text(s, ax + 0.52, y, 3.4, 0.68, [{"runs": [(h, 13, True, INK)], "after": 0}, {"runs": [(b, 11, False, INK)]}], name=h)
+        text(s, ax + 0.52, y, 3.4, 0.68, [{"runs": [(h, 12, True, INK)], "after": 0}, {"runs": [(b, 11, False, INK)]}], name=h)
 
     # proof strip
     ys = 6.5

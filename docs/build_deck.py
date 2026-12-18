@@ -67,8 +67,8 @@ def build(out):
         "documents and people's heads. This platform reads those documents, proposes the rules with the exact sentence each came from, "
         "lets people approve them, runs them, and proves the result. Everything today is demonstrated on fictional data.")
     box(s, 0, 0, W, 3.9, fill=ACCENT)
-    text(s, 0.8, 0.7, 11.7, 0.35, [[("DATA MIGRATION WORKBENCH", 14, True, WHITE)]])
-    text(s, 0.8, 1.15, 11.7, 1.6, [[("Migration rules read from documents, approved by people, run with proof.", 38, True, WHITE)]])
+    text(s, 0.8, 0.7, 11.7, 0.35, [[("Data Migration", 36, True, WHITE), ("  Workbench", 20, False, WHITE)]])
+    text(s, 0.8, 1.55, 11.7, 0.7, [[("Rules read from documents, approved by people, run with proof.", 22, True, WHITE)]])
     text(s, 0.8, 2.95, 11.7, 0.7, [[("How an acquiring firm moves another firm's advisory book into its own systems, with every rule traceable to the line it came from.", 17, False, WHITE)]])
     for i, (b, t) in enumerate([("59", "rules proposed"), ("121", "accounts loaded"), ("38", "problems caught, with reasons"), ("25 / 25", "read-back checks passed")]):
         x = 0.8 + i * 3.0
