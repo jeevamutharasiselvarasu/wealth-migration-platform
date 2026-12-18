@@ -181,7 +181,7 @@ def build(shot, out):
         text(s, x, ys, 1.7, 0.5, [{"runs": [(b, 26, True, ACCENT)], "align": PP_ALIGN.LEFT}], name=t)
         text(s, x, ys + 0.5, 1.7, 0.28, [[(t, 11, False, INK)]])
     text(s, M + 5 * 1.78 + 0.1, ys + 0.02, 3.2, 0.8, [[("Demo: 6 entities, 12 files, 8 target tables. Every table identical to the answer key.", 12, False, INK)]], name="Demo scope")
-    text(s, M, ys + 0.82, 12.4, 0.2, [[("Limits: a live language model has not yet been run on notes other than the demo's; the demo target supports a local file and PostgreSQL; the older ten-stage flow is still in the product.", 9, False, GREY)]], name="Limits")
+    text(s, M, ys + 0.76, 12.4, 0.2, [[("Limits: a live language model has not yet been run on notes other than the demo's; the demo target supports a local file and PostgreSQL; the older ten-stage flow is still in the product.", 9, False, GREY)]], name="Limits")
 
     prs.save(out)
     return out
