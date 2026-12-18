@@ -111,68 +111,77 @@ def panel(s, x, y, w, h, head, lines, size=12.5, fill=TINT):
     text(s, x + 0.12, y + 0.07, w - 0.24, h - 0.12, paras, name=head)
 
 
+def chevron(s, x, y, w, h, fill, first=False):
+    shp = box(s, x, y, w, h, fill=fill, shape=MSO_SHAPE.PENTAGON if first else MSO_SHAPE.CHEVRON)
+    return shp
+
+
 def build(shot, out):
     prs = Presentation()
     prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
     s = prs.slides.add_slide(prs.slide_layouts[6])
     s.notes_slide.notes_text_frame.text = NOTES
-    M = 0.4
+    M = 0.45
+    LIGHT = RGBColor(0xCF, 0xE6, 0xE6)
+    SOFT = RGBColor(0xF6, 0xF9, 0xF9)
 
-    # header
-    text(s, M, 0.22, 8, 0.25, [[("DATA MIGRATION WORKBENCH", 11, True, ACCENT)]], name="Product name")
-    text(s, M, 0.45, 12.5, 0.5, [[("Migration logic written once, in a document. Inferred, cited, approved, run.", 25, True, INK)]], name="Headline")
-    text(s, M, 0.98, 12.5, 0.4,
-         [[("Purpose: ", 12, True, INK),
-           ("help a firm that acquires another firm's advisory book move the data into its own systems, with every rule traceable to the sentence it came from "
-            "and every problem explained.", 12, False, INK)]], name="Purpose line")
+    # header band
+    box(s, 0, 0, 13.333, 1.55, fill=ACCENT, name="Header band")
+    text(s, M, 0.2, 9, 0.28, [[("DATA MIGRATION WORKBENCH", 12, True, LIGHT)]], name="Product name")
+    text(s, M, 0.48, 12.4, 0.55, [[("Migration logic written once, in a document. Inferred, cited, approved, run.", 28, True, WHITE)]], name="Headline")
+    text(s, M, 1.06, 12.4, 0.4, [[("Purpose: move an acquired firm's advisory book into your systems, with every rule traceable to the sentence it came from and every problem explained.", 14, False, WHITE)]], name="Purpose line")
 
-    # row 1
-    y1, h1 = 1.5, 2.72
-    panel(s, M, y1, 3.85, h1, "The problem", [
-        "A deal delivers many files per entity from several systems: different column names, date formats and code spellings.",
-        "The rules for moving them sit in a page of plain English and in people's heads, plus a vendor step.",
-        ("Pipeline tool: ", "someone hand-builds every step; later nobody can say why a field looks as it does."),
-        ("Here: ", "the document is the source of the logic. Edit the sentence, read again.")])
-    panel(s, M + 4.0, y1, 4.7, h1, "How it works: one guided page, five steps", [
-        ("1  Add files. ", "Data, notes (txt, Word, PDF, Excel), target schema."),
-        ("2  Read the notes. ", "Rules proposed, each with its source line. Only column names and sentences are read, never records."),
-        ("3  Confirm. ", "One click approves all that passed every check; weak guesses and rejections need a reason."),
-        ("4  Run. ", "Only approved rules run. Vendor step: send account and branch, use the returned column as the rep ID."),
-        ("5  Load and check. ", "Separate target database, read back and verified.")])
-    add_picture_fit(s, shot, M + 8.85, y1, 3.68, h1 - 0.28)
-    text(s, M + 8.85, y1 + h1 - 0.26, 3.68, 0.25, [[("Review board: each rule with the line it came from.", 10, False, GREY)]])
+    # five-step flow
+    steps = [("1  Add files", "Data, notes, schema"), ("2  Read the notes", "Rules proposed and cited"), ("3  Confirm", "A person approves"),
+             ("4  Run", "Approved rules only"), ("5  Load and check", "Read back and verified")]
+    sw, sy, sh = 2.62, 1.8, 1.0
+    for i, (h, b) in enumerate(steps):
+        x = M + i * (sw - 0.12)
+        chevron(s, x, sy, sw, sh, ACCENT if i % 2 == 0 else RGBColor(0x2B, 0x8A, 0x8A), first=(i == 0))
+        text(s, x + (0.25 if i == 0 else 0.5), sy + 0.12, sw - 0.85, sh - 0.2,
+             [{"runs": [(h, 15, True, WHITE)], "after": 1}, {"runs": [(b, 12, False, WHITE)]}], anchor=MSO_ANCHOR.MIDDLE, name=h)
 
-    # row 2
-    y2, h2 = 4.32, 2.2
-    panel(s, M, y2, 4.1, h2, "How it is built", [
-        ("Model proposes: ", "a language model (or saved response, or sentence reader) drafts rules from names and sentences; each is checked for step type, columns and quoted text."),
-        ("Engine executes: ", "deterministic code, 24 step types, no model and no generated code."),
-        ("Stack: ", "FastAPI, PostgreSQL or SQLite, Docker Compose; no cloud account needed.")], size=11.5)
-    panel(s, M + 4.25, y2, 3.95, h2, "Controls", [
-        ("Records stay home. ", "A person approves. Roles gated, actions logged."),
-        ("Every rule traceable: ", "sentence, line, confidence."),
-        ("Nothing guessed: ", "bad rows set aside with file, row and reason."),
-        ("Checked after load: ", "row counts, required columns, references.")], size=11.5)
-    panel(s, M + 8.35, y2, 4.18, h2, "Using it on an acquisition", [
-        ("Before signing: ", "read sample files and rules; fields with no rule are a diligence gap list."),
-        ("Build and rehearse: ", "edit plain English, approve, re-run on each refreshed extract."),
-        ("Prove it: ", "hand compliance rules, quotes, approvals and problem lists."),
-        ("Cut over: ", "final run; reuse the rules on the next deal.")], size=11.5)
+    # middle row
+    ym, hm = 3.0, 3.35
+    add_picture_fit(s, shot, M, ym, 4.25, 2.95)
+    text(s, M, ym + 3.0, 4.25, 0.3, [[("Review board: every rule shows the line of the notes it came from.", 11, False, GREY)]], name="Caption")
 
-    # stats strip
-    ys = 6.62
+    # how it is built: three layers
+    bx = M + 4.5
+    text(s, bx, ym - 0.03, 4.1, 0.3, [[("How it is built", 15, True, ACCENT)]], name="Built head")
+    layers = [("Model proposes", "Drafts rules from column names and sentences only. Checked for step type, columns and quoted text."),
+              ("People decide", "One click for what passed every check; a written reason for weak guesses and rejections."),
+              ("Engine executes", "Deterministic code, 24 step types. No model, no generated code. Bad rows set aside with a reason.")]
+    for i, (h, b) in enumerate(layers):
+        y = ym + 0.35 + i * 0.95
+        box(s, bx, y, 0.12, 0.87, fill=ACCENT)
+        box(s, bx + 0.12, y, 3.98, 0.87, fill=SOFT, line=LINE)
+        text(s, bx + 0.25, y + 0.03, 3.78, 0.84, [{"runs": [(h, 13, True, INK)], "after": 1}, {"runs": [(b, 11, False, INK)]}], name=h)
+    text(s, bx, ym + 3.25, 4.1, 0.3, [[("FastAPI, PostgreSQL or SQLite, Docker. No cloud account needed.", 11, False, GREY)]], name="Stack")
+
+    # acquisition use
+    ax = M + 8.85
+    text(s, ax, ym - 0.03, 3.9, 0.3, [[("Using it on an acquisition", 15, True, ACCENT)]], name="Use head")
+    phases = [("Before signing", "Read sample files and rules; fields with no rule are your diligence gap list."),
+              ("Build and rehearse", "Edit plain English, approve, re-run on each refreshed extract."),
+              ("Prove it", "Compliance gets the rules, quotes, approvals and problem lists."),
+              ("Cut over", "Final run; reuse the rules on the next deal.")]
+    for i, (h, b) in enumerate(phases):
+        y = ym + 0.35 + i * 0.7
+        c = box(s, ax, y + 0.05, 0.42, 0.42, fill=ACCENT, shape=MSO_SHAPE.OVAL)
+        text(s, ax, y + 0.09, 0.42, 0.35, [{"runs": [(str(i + 1), 14, True, WHITE)], "align": PP_ALIGN.CENTER}])
+        text(s, ax + 0.52, y, 3.4, 0.68, [{"runs": [(h, 13, True, INK)], "after": 0}, {"runs": [(b, 11, False, INK)]}], name=h)
+
+    # proof strip
+    ys = 6.5
+    box(s, 0, ys - 0.05, 13.333, 1.05, fill=TINT)
     stats = [("59", "rules proposed"), ("121", "accounts loaded"), ("38", "problems caught"), ("25/25", "read-back checks"), ("856", "automated tests")]
-    sw = 1.55
     for i, (b, t) in enumerate(stats):
-        x = M + i * (sw + 0.1)
-        box(s, x, ys, sw, 0.5, fill=ACCENT)
-        text(s, x + 0.05, ys + 0.02, 0.75, 0.46, [{"runs": [(b, 18, True, WHITE)], "align": PP_ALIGN.RIGHT}], anchor=MSO_ANCHOR.MIDDLE)
-        text(s, x + 0.85, ys + 0.02, sw - 0.9, 0.46, [[(t, 10, False, WHITE)]], anchor=MSO_ANCHOR.MIDDLE)
-    text(s, M + 5 * (sw + 0.1) + 0.05, ys - 0.02, 12.53 - 5 * (sw + 0.1) - 0.05, 0.56,
-         [[("Demo: 6 entities, 12 files, 8 target tables; every table identical to the answer key.", 10.5, False, INK)]], anchor=MSO_ANCHOR.MIDDLE, name="Demo scope")
-    text(s, M, 7.17, 12.5, 0.26,
-         [[("Limits: ", 9.5, True, GREY),
-           ("a live language model has not yet been run on notes other than the demo's; the demo target supports a local file and PostgreSQL; the older ten-stage flow is still in the product.", 9.5, False, GREY)]], name="Limits")
+        x = M + i * 1.78
+        text(s, x, ys, 1.7, 0.5, [{"runs": [(b, 26, True, ACCENT)], "align": PP_ALIGN.LEFT}], name=t)
+        text(s, x, ys + 0.5, 1.7, 0.28, [[(t, 11, False, INK)]])
+    text(s, M + 5 * 1.78 + 0.1, ys + 0.02, 3.2, 0.8, [[("Demo: 6 entities, 12 files, 8 target tables. Every table identical to the answer key.", 12, False, INK)]], name="Demo scope")
+    text(s, M, ys + 0.82, 12.4, 0.2, [[("Limits: a live language model has not yet been run on notes other than the demo's; the demo target supports a local file and PostgreSQL; the older ten-stage flow is still in the product.", 9, False, GREY)]], name="Limits")
 
     prs.save(out)
     return out
